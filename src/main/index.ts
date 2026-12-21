@@ -123,6 +123,7 @@ import { openExternal } from './desktop-open'
 import { applyDevFlags } from './dev-flags'
 import { developerTools } from './developer-tools'
 import { deviceUnavailable } from './device/registry'
+import { Dictation } from './dictation'
 import { cloneGitHub } from './github'
 import { flushHistorySync } from './history'
 import {
@@ -215,6 +216,7 @@ import {
 } from './updates'
 import {
   applyVoiceTestSwitches,
+  armMicrophone,
   MICROPHONE_OFF,
   microphoneAllowed,
   microphoneArmed,
@@ -1057,6 +1059,41 @@ function registerIpc() {
       }
     },
   )
+  /** Each chat page's dictation, by its webContents id */
+  const dictations = new Map<number, Dictation>()
+  /** The dictation for `sender` when it's a tab's chat page, and nothing else */
+  function dictationFor(sender: WebContents) {
+    const tab = findTab(sender)
+    if (!tab || tab.chatView.webContents !== sender) return null
+    let dictation = dictations.get(sender.id)
+    if (dictation) return dictation
+    const page = sender.id
+    dictation = new Dictation({
+      send: (update) => {
+        if (!sender.isDestroyed()) sender.send(Events.dictation, update)
+      },
+      arm: (id) => armMicrophone(page, id),
+    })
+    dictations.set(page, dictation)
+    sender.once('destroyed', () => {
+      dictations.get(page)?.cancel()
+      dictations.delete(page)
+    })
+    return dictation
+  }
+  handleLegacy(Invoke.startDictation, async (event) => {
+    const dictation = dictationFor(event.sender)
+    if (!dictation) throw new IpcRequestError('forbidden', 'Dictation is for the chat.')
+    return dictation.start()
+  })
+  ipcMain.on(Send.dictationAudio, (event, id: unknown, pcm: unknown) => {
+    if (!Number.isSafeInteger(id) || !(pcm instanceof Uint8Array)) return
+    if (pcm.byteLength > MAX_VOICE_CHUNK_BYTES) return
+    dictations.get(event.sender.id)?.audio(id as number, pcm)
+  })
+  ipcMain.on(Send.stopDictation, (event, id: unknown) => {
+    if (Number.isSafeInteger(id)) dictations.get(event.sender.id)?.stop(id as number)
+  })
   handleLegacy(Invoke.discardRecording, async (event, id: unknown) => {
     if (!isString(id)) return
     const capture = captures.get(event.sender.id)
@@ -1854,7 +1891,8 @@ function lockDownSessions() {
     }
     const capture = wc ? captures.get(wc.id) : undefined
     const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
-    // A comment said in Voice mode opens the microphone, once, in the page it asked.
+    // A comment said in Voice mode, or dictation in a chat page, opens the microphone, once,
+    // in the page it was for.
     const audioOnly = permission === 'media' && types.length === 1 && types[0] === 'audio'
     if (wc && audioOnly && takeMicrophone(wc.id)) {
       callback(true)

@@ -51,7 +51,14 @@ import type {
   WhileWorking,
   WindowState,
 } from './types'
-import type { PickVoice, VoiceAction, VoiceCapture, VoiceCaptureFailure } from './voice'
+import type {
+  DictationStart,
+  DictationUpdate,
+  PickVoice,
+  VoiceAction,
+  VoiceCapture,
+  VoiceCaptureFailure,
+} from './voice'
 
 /** Renderer → main, request/response */
 export const Invoke = {
@@ -104,6 +111,7 @@ export const Invoke = {
   recordingVideo: 'recording:video',
   finishRecording: 'recording:finish',
   prepareNarration: 'recording:prepare-narration',
+  startDictation: 'dictation:start',
   discardRecording: 'recording:discard',
   getSettings: 'settings:get',
   saveCustomAgent: 'settings:save-custom-agent',
@@ -158,6 +166,8 @@ export const Send = {
   voiceAudio: 'voice:audio',
   voiceCaptureFailed: 'voice:capture-failed',
   voiceComment: 'voice:comment',
+  dictationAudio: 'dictation:audio',
+  stopDictation: 'dictation:stop',
   toggleSelect: 'preview:select',
   stopSelecting: 'preview:select-stop',
   pickHover: 'pick:hover',
@@ -316,6 +326,7 @@ export const Events = {
   recordingCursor: 'recording:cursor',
   voiceCapture: 'voice:capture',
   pickVoice: 'pick:voice',
+  dictation: 'dictation:update',
   chatFloat: 'chat:float',
   /** The chat mid-way between the floating card and the sidebar (`ChatShape`) */
   chatShape: 'chat:shape',
@@ -635,6 +646,17 @@ export interface GuiApi {
   voiceComment(action: VoiceAction): void
   /** What a pick's field shows of the comment said into it (null: none); the overlay only */
   onPickVoice(cb: (voice: PickVoice | null) => void): Unsubscribe
+  /**
+   * Dictation into the message box (shared/voice.ts): starts a transcriber for this chat page;
+   * with an id back, the page opens the microphone. The chat page only.
+   */
+  startDictation(): Promise<DictationStart>
+  /** What the microphone heard for dictation `id`: 16 kHz mono 16-bit PCM; the chat page only */
+  dictationAudio(id: number, pcm: Uint8Array): void
+  /** The microphone closed: dictation `id`'s last words settle, then it's done. */
+  stopDictation(id: number): void
+  /** Dictation's words as they're heard, and how it ended */
+  onDictation(cb: (update: DictationUpdate) => void): Unsubscribe
   toggleSelect(): void
   /** Ends element picking (the chat bubble's click, Esc over the preview) */
   stopSelecting(): void

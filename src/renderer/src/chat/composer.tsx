@@ -23,6 +23,7 @@ import {
   ChevronUp,
   type IconComponent,
   Info,
+  Mic,
   MousePointer2,
   Paperclip,
   Reply,
@@ -44,6 +45,7 @@ import {
 import { AgentSetup, shouldShowAgentSetup } from './agent-setup'
 import { AutoToggle } from './auto-toggle'
 import { useCommandMenu } from './command-menu'
+import { toggleDictation, useDictation, watchDictation } from './dictation'
 import { caretOffset, draftText, inTextOrder, serializeDraft } from './draft'
 import { imageFiles, sentAsset } from './images'
 import { ModelButton } from './model-picker'
@@ -154,6 +156,8 @@ export function Composer({
   // already showing: only what comes after rises in.
   const [settled, setSettled] = useState(false)
   useEffect(() => setSettled(true), [])
+  const dictation = useDictation((s) => s.state)
+  useEffect(() => watchDictation(), [])
   const setupArrives = useReveal(shouldShowAgentSetup(meta))
   const pending = useChat((s) => s.pendingImages)
   /** Why a file wasn't attached; quiet and short-lived. In the store, as main can set it too. */
@@ -490,6 +494,19 @@ export function Composer({
             <span className="ml-auto" />
             <ModelButton meta={meta} />
             <NewChatQuestion meta={meta} />
+            {/* Words said aloud go into the message where the caret is (dictation.ts). */}
+            <IconButton
+              className={HIT_AREA}
+              label={dictation === 'listening' ? 'Stop dictating' : 'Dictate'}
+              icon={Mic}
+              pressed={dictation === 'listening'}
+              activeTone="accent"
+              loading={dictation === 'starting' || dictation === 'settling'}
+              onClick={() => {
+                toggleDictation()
+                input.current?.focus({ preventScroll: true })
+              }}
+            />
             {/* While the agent works, a draft can still go out: it joins the queue, or the
                 reply under way (Settings, ⌘↩ for the other). */}
             <IconButton

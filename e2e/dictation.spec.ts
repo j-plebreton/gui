@@ -1,0 +1,90 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from './helpers/test'
+
+// Dictation (chat/dictation.ts, main/dictation.ts): the message box's microphone button. A
+// click opens the microphone in the chat page, and the words are written where the caret is
+// as they're heard, each guess over the one before; another click closes it, and the last
+// words settle into the message. Neither the microphone nor the speech model is touched:
+// Chromium's fake capture plays a recorded tone where the microphone would be
+// (GUI_E2E_VOICE_AUDIO), and a script that prints scripted words stands in for the
+// transcriber (GUI_E2E_VOICE_HELPER), run as Windows' is, by Gui's Electron as Node.
+
+/**
+ * The transcriber's stand-in: ready at once, a guess once audio has come, and the settled
+ * words when the audio ends.
+ */
+const STUB = String.raw`
+const say = (line) => process.stdout.write(JSON.stringify(line) + '\n')
+if (process.argv.includes('--prepare')) process.exit(0)
+say({ ready: true })
+let bytes = 0
+let guessed = false
+process.stdin.on('data', (chunk) => {
+  bytes += chunk.length
+  if (guessed || bytes < 3200) return
+  guessed = true
+  say({ text: 'Make the heading', final: false })
+})
+process.stdin.on('end', () => say({ text: 'Make the heading bigger.', final: true }))
+`
+
+/** Three seconds of a 220 Hz tone, 48 kHz mono 16-bit: Chromium's fake microphone loops it. */
+function toneWav(path: string) {
+  const rate = 48_000
+  const samples = rate * 3
+  const out = Buffer.alloc(44 + samples * 2)
+  out.write('RIFF', 0)
+  out.writeUInt32LE(out.length - 8, 4)
+  out.write('WAVE', 8)
+  out.write('fmt ', 12)
+  out.writeUInt32LE(16, 16)
+  out.writeUInt16LE(1, 20)
+  out.writeUInt16LE(1, 22)
+  out.writeUInt32LE(rate, 24)
+  out.writeUInt32LE(rate * 2, 28)
+  out.writeUInt16LE(2, 32)
+  out.writeUInt16LE(16, 34)
+  out.write('data', 36)
+  out.writeUInt32LE(samples * 2, 40)
+  for (let index = 0; index < samples; index++)
+    out.writeInt16LE(
+      Math.round(Math.sin((2 * Math.PI * 220 * index) / rate) * 6000),
+      44 + index * 2,
+    )
+  writeFileSync(path, out)
+}
+
+test('Dictation: words said go into the message where the caret is, and settle when it stops', async ({
+  launch,
+}) => {
+  const doors = mkdtempSync(join(tmpdir(), 'gui-dictation-e2e-'))
+  try {
+    const stub = join(doors, 'gui-transcribe.js')
+    writeFileSync(stub, STUB)
+    const wav = join(doors, 'voice.wav')
+    toneWav(wav)
+    const session = await launch({
+      fixture: 'vite',
+      env: { GUI_E2E_VOICE_HELPER: stub, GUI_E2E_VOICE_AUDIO: wav },
+    })
+    const box = session.chat.getByRole('textbox', { name: /^Message / })
+    await box.click()
+    await box.pressSequentially('Please:')
+
+    const dictate = session.chat.getByRole('button', { name: 'Dictate' })
+    await dictate.click()
+    const stop = session.chat.getByRole('button', { name: 'Stop dictating' })
+    await expect(stop).toHaveAttribute('aria-pressed', 'true')
+    // The guess is written after what was typed, with a space between.
+    await expect(box).toHaveText('Please: Make the heading')
+
+    await stop.click()
+    // The settled words replace the guess, and the button is ready to dictate again.
+    await expect(box).toHaveText('Please: Make the heading bigger.')
+    await expect(dictate).toHaveAttribute('aria-pressed', 'false')
+  } finally {
+    rmSync(doors, { recursive: true, force: true })
+  }
+})

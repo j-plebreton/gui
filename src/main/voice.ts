@@ -7,6 +7,9 @@ import type { NoteFieldMode } from '../shared/types'
 import {
   Heard,
   HeardLines,
+  MICROPHONE_FAILED,
+  MICROPHONE_OFF,
+  NO_MICROPHONE,
   VOICE_FIRST_MS,
   VOICE_QUIET_MS,
   VOICE_WAIT_MS,
@@ -36,18 +39,14 @@ import {
  * saved or played.
  */
 
-/** Record with Voice's words, for the same trouble */
-export const MICROPHONE_OFF = IS_WINDOWS
-  ? 'Gui can’t use the microphone. Turn on “Let desktop apps access your microphone” in Settings → Privacy & security → Microphone.'
-  : 'Gui can’t use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.'
-const NO_MICROPHONE = 'Gui can’t find a microphone.'
-const MICROPHONE_FAILED = 'The microphone didn’t start. Try again.'
-const NOT_HEARD = 'Gui couldn’t hear that. Try again.'
-const GETTING_MODEL = IS_MAC
+/** Also Record with Voice's and dictation's words, for the same troubles */
+export { MICROPHONE_FAILED, MICROPHONE_OFF, NO_MICROPHONE }
+export const NOT_HEARD = 'Gui couldn’t hear that. Try again.'
+export const GETTING_MODEL = IS_MAC
   ? `Getting the speech model ready. It downloads once from Apple and stays on ${THIS_COMPUTER}.`
   : `Getting the speech model ready. It downloads once (about 350 MB) and stays on ${THIS_COMPUTER}.`
-const MODEL_READY = 'The speech model is ready. Click again to talk.'
-const NO_MODEL = 'Gui couldn’t get the speech model. Check the connection, then try again.'
+export const MODEL_READY = 'The speech model is ready. Click again to talk.'
+export const NO_MODEL = 'Gui couldn’t get the speech model. Check the connection, then try again.'
 /** Under the e2e tests without both test doors (below): they never hear the microphone. */
 const OFF_IN_TESTS = 'Voice mode is off in tests without a recorded voice.'
 
@@ -277,6 +276,17 @@ export async function microphoneAllowed() {
  * said (its hold): the session's permission handlers let that request through (index.ts).
  */
 const armed = new Map<number, number>()
+
+/**
+ * Lets `page` open the microphone once, for `hold` (dictation's own, from the chat page), and
+ * returns how to take that back.
+ */
+export function armMicrophone(page: number, hold: number) {
+  armed.set(page, hold)
+  return () => {
+    if (armed.get(page) === hold) armed.delete(page)
+  }
+}
 
 /** For the permission request: true once for a page Voice mode asked to listen */
 export function takeMicrophone(page: number) {
