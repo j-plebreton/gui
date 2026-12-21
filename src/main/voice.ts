@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { app, systemPreferences, type WebContents } from 'electron'
 import { MAX_VOICE_COMMENT_MS, MAX_VOICE_PENDING_BYTES } from '../shared/bounded'
 import { Events } from '../shared/ipc'
-import { THIS_COMPUTER } from '../shared/platform'
+import { IS_MAC, IS_WINDOWS, THIS_COMPUTER } from '../shared/platform'
 import type { NoteFieldMode } from '../shared/types'
 import {
   Heard,
@@ -15,9 +15,10 @@ import {
   type VoiceField,
   voiceLevel,
 } from '../shared/voice'
-import { type ChildProcess, endInput, spawnProcess, writeInput } from './process'
+import { type ChildProcess, endInput, writeInput } from './process'
 import {
   prepareTranscription,
+  spawnTranscriber,
   TRANSCRIBER_MISSING,
   transcriberExitMessage,
   transcriberPath,
@@ -36,12 +37,15 @@ import {
  */
 
 /** Record with Voice's words, for the same trouble */
-export const MICROPHONE_OFF =
-  'Gui can’t use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.'
+export const MICROPHONE_OFF = IS_WINDOWS
+  ? 'Gui can’t use the microphone. Turn on “Let desktop apps access your microphone” in Settings → Privacy & security → Microphone.'
+  : 'Gui can’t use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.'
 const NO_MICROPHONE = 'Gui can’t find a microphone.'
 const MICROPHONE_FAILED = 'The microphone didn’t start. Try again.'
 const NOT_HEARD = 'Gui couldn’t hear that. Try again.'
-const GETTING_MODEL = `Getting the speech model ready. It downloads once from Apple and stays on ${THIS_COMPUTER}.`
+const GETTING_MODEL = IS_MAC
+  ? `Getting the speech model ready. It downloads once from Apple and stays on ${THIS_COMPUTER}.`
+  : `Getting the speech model ready. It downloads once (about 350 MB) and stays on ${THIS_COMPUTER}.`
 const MODEL_READY = 'The speech model is ready. Click again to talk.'
 const NO_MODEL = 'Gui couldn’t get the speech model. Check the connection, then try again.'
 /** Under the e2e tests without both test doors (below): they never hear the microphone. */
@@ -163,7 +167,7 @@ export function listen(
   const args = ['--listen']
   // A page's words that read like one of the helper's flags would be taken for it.
   for (const hint of hints) if (!hint.trimStart().startsWith('-')) args.push('--hint', hint)
-  const child = spawnProcess(helper, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawnTranscriber(helper, args, { stdio: ['pipe', 'pipe', 'pipe'] })
   track(child)
   let over = false
   let finishing = false
@@ -256,10 +260,12 @@ export function listen(
 
 /**
  * Whether Gui may use the microphone. macOS asks the user the first time; after a no, only
- * System Settings can turn it on.
+ * System Settings can turn it on. Windows never asks a desktop app: only its Settings say no.
  */
-async function microphoneAllowed() {
-  if (testAudio() || process.platform !== 'darwin') return true
+export async function microphoneAllowed() {
+  if (testAudio()) return true
+  if (IS_WINDOWS) return systemPreferences.getMediaAccessStatus('microphone') !== 'denied'
+  if (process.platform !== 'darwin') return true
   const status = systemPreferences.getMediaAccessStatus('microphone')
   if (status === 'granted') return true
   if (status !== 'not-determined') return false

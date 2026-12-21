@@ -13,7 +13,6 @@ import {
   MessageChannelMain,
   session,
   shell,
-  systemPreferences,
   type WebContents,
   webContents,
 } from 'electron'
@@ -214,7 +213,14 @@ import {
   startUpdates,
   updateOffer,
 } from './updates'
-import { applyVoiceTestSwitches, microphoneArmed, sendCapture, takeMicrophone } from './voice'
+import {
+  applyVoiceTestSwitches,
+  MICROPHONE_OFF,
+  microphoneAllowed,
+  microphoneArmed,
+  sendCapture,
+  takeMicrophone,
+} from './voice'
 import {
   allTabs,
   allWindows,
@@ -937,19 +943,12 @@ function registerIpc() {
     )
       throw new Error('Preview is unavailable for recording.')
     const store = tab.recordings
-    // macOS asks once; after a no, only System Settings can turn it on.
+    // macOS asks once; after a no, only System Settings can turn it on. Windows never asks.
     let notice: string | null = null
     let narrated = narrate === true
-    if (narrated && process.platform === 'darwin') {
-      const status = systemPreferences.getMediaAccessStatus('microphone')
-      const granted =
-        status === 'granted' ||
-        (status === 'not-determined' && (await systemPreferences.askForMediaAccess('microphone')))
-      if (!granted) {
-        narrated = false
-        notice =
-          'Gui can’t use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.'
-      }
+    if (narrated && !(await microphoneAllowed())) {
+      narrated = false
+      notice = MICROPHONE_OFF
     }
     // The speech model downloads while they talk, not after they stop.
     if (narrated) prepareTranscription()

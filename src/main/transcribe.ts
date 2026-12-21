@@ -1,13 +1,17 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
 import { z } from 'zod'
-import { THIS_COMPUTER, YOUR_COMPUTER } from '../shared/platform'
-import { spawnProcess } from './process'
+import { IS_WINDOWS, THIS_COMPUTER, YOUR_COMPUTER } from '../shared/platform'
+import { type ChildProcess, type SpawnProcessOptions, spawnProcess } from './process'
 
 /**
- * Transcribes a narrated recording's audio on this Mac with Apple's SpeechAnalyzer
- * (macOS 26+), through the gui-transcribe helper (native/transcribe, scripts/build-native.sh).
- * Nothing leaves the machine; the system downloads a language's model the first time.
+ * Transcribes a narrated recording's audio on this computer, through the gui-transcribe helper.
+ * On a Mac that's Apple's SpeechAnalyzer (macOS 26+; native/transcribe, scripts/build-native.sh),
+ * and the system downloads a language's model the first time. On Windows it's whisper.cpp
+ * (native/whisper), which Gui's own Electron runs as Node; it downloads whisper.cpp and the
+ * language's models into Gui's data folder the first time. Either way nothing leaves the machine.
  */
 
 export interface TranscriptWord {
@@ -25,7 +29,7 @@ export interface TranscriptSegment {
 
 /** Times are ms from the clip's start, the frames' and the timeline's clock. */
 export interface Transcript {
-  engine: 'apple'
+  engine: 'apple' | 'whisper'
   locale: string
   segments: TranscriptSegment[]
 }
@@ -56,14 +60,45 @@ const output = z.object({
 export class TranscribeError extends Error {}
 
 export function transcriberPath() {
+  // Built with the main process (electron.vite.config.ts), beside it in out/main.
+  if (IS_WINDOWS) return fileURLToPath(new URL('./gui-transcribe.js', import.meta.url))
   return app.isPackaged
     ? join(process.resourcesPath, 'bin', 'gui-transcribe')
     : join(app.getAppPath(), 'native', '.build', 'gui-transcribe')
 }
 
-/** Why this Mac can't transcribe at all, or null when it may. */
+/** A transcriber that's a script, which Gui's own Electron runs as Node: whisper.cpp's */
+const isScript = (helper: string) => /\.[cm]?js$/.test(helper)
+
+/** Where the whisper.cpp transcriber keeps whisper.cpp and its models */
+function whisperHome() {
+  return join(app.getPath('userData'), 'whisper')
+}
+
+/**
+ * Starts the transcriber `helper` with `args`: a program, or a script that Gui's Electron runs
+ * as Node (`process.execPath`; Bun's under the tests). What a script starts ends with it, as
+ * libuv puts a Windows child in a job object that's closed when its parent ends, so killing
+ * it alone is enough.
+ */
+export function spawnTranscriber(
+  helper: string,
+  args: string[],
+  options: SpawnProcessOptions,
+): ChildProcess {
+  // A script that isn't there doesn't start, as a program that isn't there doesn't (ENOENT),
+  // where Electron would start and fail to find it.
+  if (!isScript(helper) || !existsSync(helper)) return spawnProcess(helper, args, options)
+  return spawnProcess(process.execPath, [helper, ...args], {
+    ...options,
+    extra: { ...options.extra, ELECTRON_RUN_AS_NODE: '1', GUI_WHISPER_HOME: whisperHome() },
+  })
+}
+
+/** Why this computer can't transcribe at all, or null when it may. */
 export function transcriptionUnavailable(): string | null {
-  if (process.platform !== 'darwin') return 'Transcripts need macOS.'
+  if (IS_WINDOWS) return process.arch === 'x64' ? null : 'Transcripts need Windows on x64.'
+  if (process.platform !== 'darwin') return 'Transcripts need macOS or Windows.'
   const major = Number(process.getSystemVersion().split('.')[0])
   if (Number.isFinite(major) && major < 26) return 'Transcripts need macOS 26 or later.'
   return null
@@ -75,7 +110,7 @@ let preparing: Promise<boolean> | null = null
 let prepared = false
 
 /**
- * Gets this Mac's speech model for the user's language before the first narrated clip, or the
+ * Gets this computer's speech model for the user's language before the first narrated clip, or the
  * first comment said aloud, needs it: the system downloads it once and keeps it. Runs once a
  * launch (again if it failed), and stops when Gui quits. Resolves with whether the model is here.
  */
@@ -84,7 +119,7 @@ export function prepareTranscription(helper = transcriberPath()): Promise<boolea
   if (transcriptionUnavailable()) return Promise.resolve(false)
   if (preparing) return preparing
   const getting = new Promise<boolean>((resolve) => {
-    const child = spawnProcess(helper, ['--prepare'], {
+    const child = spawnTranscriber(helper, ['--prepare'], {
       stdio: 'ignore',
       timeout: PREPARE_TIMEOUT_MS,
       killSignal: 'SIGKILL',
@@ -118,6 +153,9 @@ const EXIT_MESSAGES: Record<number, string> = {
   4: `Speech transcription doesn't support ${YOUR_COMPUTER}'s language yet.`,
 }
 
+/** The last line of a transcriber's stderr: on Windows, Electron may write lines before it. */
+const lastLine = (text: string) => text.split(/\r?\n/).filter(Boolean).at(-1) ?? ''
+
 /** What the transcriber's exit `code` means for the user, when it says it can't hear at all */
 export function transcriberExitMessage(code: number): string | null {
   return EXIT_MESSAGES[code] ?? null
@@ -135,7 +173,7 @@ export async function transcribe(
     stderr: string
     code: number | null
   }>((resolve, reject) => {
-    const child = spawnProcess(helper, [file], {
+    const child = spawnTranscriber(helper, [file], {
       stdio: ['ignore', 'pipe', 'pipe'],
       signal,
       timeout: TIMEOUT_MS,
@@ -170,14 +208,14 @@ export async function transcribe(
     throw new TranscribeError(
       (code !== null && EXIT_MESSAGES[code]) ||
         (stderr
-          ? `Couldn't transcribe: ${stderr.split('\n')[0].slice(0, 200)}`
+          ? `Couldn't transcribe: ${lastLine(stderr).slice(0, 200)}`
           : "Couldn't transcribe the recording."),
     )
   }
   const parsed = output.safeParse(JSON.parse(stdout || 'null'))
   if (!parsed.success) throw new TranscribeError("Couldn't read the transcript.")
   return {
-    engine: 'apple',
+    engine: IS_WINDOWS ? 'whisper' : 'apple',
     locale: parsed.data.locale,
     segments: parsed.data.segments
       .map((segment) => ({ ...segment, text: segment.text.trim() }))

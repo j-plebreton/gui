@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { ListenEnd, ListenEvents, Listener, SpokenRoutes, VoiceDeps } from '../src/main/voice'
@@ -38,6 +38,7 @@ mock.module('electron', () => ({
   app: {
     isPackaged: false,
     getAppPath: () => root,
+    getPath: () => tmpdir(),
     on: (event: string, run: () => void) => {
       if (event === 'will-quit') quitHooks.push(run)
     },
@@ -720,12 +721,14 @@ describe('when it can’t hear', () => {
 const dir = await mkdtemp(join(tmpdir(), 'gui-voice-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
 
-// These integration tests launch executable POSIX shell stubs directly.
-describe.skipIf(process.platform === 'win32')('the transcriber', () => {
+// Stub transcribers are scripts, which run as Windows' does: with this process's runtime (Bun's
+// here, Electron's as Node in Gui; spawnTranscriber).
+const SAY = 'const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n")\n'
+
+describe('the transcriber', () => {
   async function helper(name: string, script: string) {
-    const file = join(dir, name)
-    await writeFile(file, `#!/bin/sh\n${script}\n`)
-    await chmod(file, 0o755)
+    const file = join(dir, `${name}.js`)
+    await writeFile(file, `${SAY}${script}\n`)
     return file
   }
 
@@ -757,10 +760,11 @@ describe.skipIf(process.platform === 'win32')('the transcriber', () => {
   test('hears the audio on stdin, and its lines come as it says them', async () => {
     const file = await helper(
       'count',
-      `echo '{"ready":true}'
-for hint in "$@"; do echo "{\\"text\\":\\"$hint\\",\\"final\\":false}"; done
-bytes=$(wc -c | tr -d ' ')
-echo "{\\"text\\":\\"$bytes bytes\\",\\"final\\":true}"`,
+      `say({ ready: true })
+for (const hint of process.argv.slice(2)) say({ text: hint, final: false })
+let bytes = 0
+process.stdin.on('data', (chunk) => { bytes += chunk.length })
+process.stdin.on('end', () => say({ text: bytes + ' bytes', final: true }))`,
     )
     const { lines, end } = await run(file, {
       audio: 3200,
@@ -777,15 +781,15 @@ echo "{\\"text\\":\\"$bytes bytes\\",\\"final\\":true}"`,
   })
 
   test('exit 5 is the speech model missing', async () => {
-    expect((await run(await helper('model', 'exit 5'))).end).toEqual({ kind: 'model' })
+    expect((await run(await helper('model', 'process.exit(5)'))).end).toEqual({ kind: 'model' })
   })
 
   test('exits 3 and 4 say why, in the transcriber’s words, from then on', async () => {
     const changed: string[] = []
     const stop = voice.onVoiceAvailability(() => changed.push('changed'))
-    const three = await run(await helper('three', 'exit 3'))
+    const three = await run(await helper('three', 'process.exit(3)'))
     expect(three.end).toEqual({ kind: 'unavailable', reason: transcriberExitMessage(3) ?? '' })
-    const four = await run(await helper('four', 'exit 4'))
+    const four = await run(await helper('four', 'process.exit(4)'))
     expect(four.end).toEqual({ kind: 'unavailable', reason: transcriberExitMessage(4) ?? '' })
     expect(changed).toEqual(['changed', 'changed'])
     stop()
@@ -795,34 +799,38 @@ echo "{\\"text\\":\\"$bytes bytes\\",\\"final\\":true}"`,
   })
 
   test('any other exit failed', async () => {
-    expect((await run(await helper('fail', 'echo oops >&2; exit 1'))).end).toEqual({
-      kind: 'failed',
-    })
+    expect((await run(await helper('fail', 'console.error("oops"); process.exit(1)'))).end).toEqual(
+      {
+        kind: 'failed',
+      },
+    )
   })
 
   test('a transcriber that isn’t there is missing from this copy of Gui', async () => {
-    expect((await run(join(dir, 'nowhere'))).end).toEqual({
-      kind: 'unavailable',
-      reason: TRANSCRIBER_MISSING,
-    })
+    for (const nowhere of ['nowhere', 'nowhere.js'])
+      expect((await run(join(dir, nowhere))).end).toEqual({
+        kind: 'unavailable',
+        reason: TRANSCRIBER_MISSING,
+      })
   })
 
   test('saying too much stops it', async () => {
     const file = await helper(
       'flood',
-      `head -c ${MAX_VOICE_OUTPUT_BYTES + 4096} /dev/zero | tr '\\0' 'a'`,
+      `process.stdout.write('a'.repeat(${MAX_VOICE_OUTPUT_BYTES + 4096}))
+setTimeout(() => {}, 30000)`,
     )
     expect((await run(file)).end).toEqual({ kind: 'failed' })
   })
 
   test('cancelled, nothing more comes from it', async () => {
-    const file = await helper('slow', `echo '{"ready":true}'; exec sleep 5`)
+    const file = await helper('slow', 'say({ ready: true }); setTimeout(() => {}, 5000)')
     const { end } = await run(file, { cancel: true })
     expect(end).toBeNull()
   })
 
   test('none outlives Gui', async () => {
-    const file = await helper('stay', 'exec sleep 30')
+    const file = await helper('stay', 'setTimeout(() => {}, 30000)')
     const ended = new Promise<ListenEnd>((resolve) => {
       listen({ ready: () => {}, heard: () => {}, ended: resolve }, [], file)
     })
