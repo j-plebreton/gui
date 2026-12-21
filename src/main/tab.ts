@@ -6931,7 +6931,10 @@ export class ProjectTab implements ChatPanelOwner {
   }
 
   sendChat(channel: string, payload: unknown) {
-    if (!this.chatView.webContents.isDestroyed()) this.chatView.webContents.send(channel, payload)
+    // A closing window can still say it was shown or hidden after the view is gone, and then
+    // the view has no webContents at all.
+    const contents = this.chatView.webContents as WebContents | undefined
+    if (contents && !contents.isDestroyed()) contents.send(channel, payload)
   }
 
   private onAgentHealth = (agents: TabState['agents']) => this.patch({ agents })
