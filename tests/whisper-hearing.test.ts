@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { cardFits } from '../native/whisper/card'
 import {
   Feed,
   HEAR_EVERY_MS,
@@ -189,5 +190,23 @@ describe('listening', () => {
     await hearing.step(false)
     await hearing.step(false)
     expect(heard.length).toBe(before)
+  })
+})
+
+describe('the graphics card', () => {
+  test('hears when it is NVIDIA’s, with a driver for CUDA 12.4 and the memory', () => {
+    expect(cardFits('610.88, 16311\n')).toBe(true)
+    expect(cardFits('551.61, 4096')).toBe(true)
+    // The first card is the one whisper.cpp uses.
+    expect(cardFits('560.94, 8192\n470.10, 2048\n')).toBe(true)
+  })
+
+  test('the processor hears instead with an old driver, little memory, or no answer', () => {
+    expect(cardFits('551.52, 16311')).toBe(false)
+    expect(cardFits('537.13, 16311')).toBe(false)
+    expect(cardFits('610.88, 2048')).toBe(false)
+    expect(cardFits('')).toBe(false)
+    expect(cardFits(null)).toBe(false)
+    expect(cardFits('[N/A], [N/A]')).toBe(false)
   })
 })

@@ -27,7 +27,10 @@ class StubListener implements Listener {
   written = 0
   finished = false
   cancelled = false
-  constructor(readonly events: ListenEvents) {}
+  constructor(
+    readonly events: ListenEvents,
+    readonly hints: readonly string[],
+  ) {}
   write(pcm: Uint8Array) {
     this.written += pcm.byteLength
   }
@@ -47,8 +50,8 @@ function setUp(options: { allowed?: boolean; unavailable?: string | null } = {})
   const armed = new Set<number>()
   let prepared: (ready: boolean) => void = () => {}
   const deps: VoiceDeps = {
-    listen: (events) => {
-      const listener = new StubListener(events)
+    listen: (events, hints) => {
+      const listener = new StubListener(events, hints)
       listeners.push(listener)
       return listener
     },
@@ -73,6 +76,7 @@ function setUp(options: { allowed?: boolean; unavailable?: string | null } = {})
         armed.add(id)
         return () => armed.delete(id)
       },
+      hints: async () => ['Harbour Street Budget Planner', 'Dashboard'],
     },
     deps,
   )
@@ -136,6 +140,12 @@ describe('dictation', () => {
       { id, kind: 'heard', text: 'Make the button bigger.', final: true },
       { id, kind: 'done' },
     ])
+  })
+
+  test('listens for the names on the page', async () => {
+    const d = setUp()
+    await d.start()
+    expect(d.last().hints).toEqual(['Harbour Street Budget Planner', 'Dashboard'])
   })
 
   test('audio for another dictation, or after the microphone closed, goes nowhere', async () => {

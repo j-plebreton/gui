@@ -114,7 +114,7 @@ import {
   viewportSpec,
   type WorkspaceApp,
 } from '../shared/types'
-import type { VoiceAction, VoiceCaptureFailure } from '../shared/voice'
+import { hintWords, PAGE_WORDS, type VoiceAction, type VoiceCaptureFailure } from '../shared/voice'
 import { QUESTION_KIND } from './agent-protocol'
 import { agentHealth } from './agent-status'
 import { AgentViewport, viewportForWidth } from './agent-viewport'
@@ -270,6 +270,11 @@ export interface OpeningOptions {
 }
 
 /** Wait for hot reload to apply before re-finding the element a turn edited. */
+/** The preview's isolated world PAGE_WORDS runs in */
+const SPEECH_WORLD = 1005
+/** How long dictation, or a recording's transcript, waits for the page's names */
+const SPEECH_HINTS_MS = 300
+
 const REHIGHLIGHT_DELAY_MS = 900
 /** The id a pick goes by in the overlay while it's read, before it has its own */
 const PENDING_PICK = 'pending'
@@ -3757,6 +3762,24 @@ export class ProjectTab implements ChatPanelOwner {
     // Its field closed, or the next pick came, while the page was read.
     if (this.voicePick !== id || !this.state.preview.voice) return
     this.voice.begin(hints)
+  }
+
+  /**
+   * Names on the preview page for the transcriber to expect, for dictation and a narrated
+   * recording (PAGE_WORDS); none when the page can't say within SPEECH_HINTS_MS, as the
+   * microphone waits for them.
+   */
+  async speechHints(): Promise<string[]> {
+    const contents = this.preview.webContents
+    if (contents.isDestroyed()) return []
+    const words = contents
+      .executeJavaScriptInIsolatedWorld(SPEECH_WORLD, [{ code: PAGE_WORDS }])
+      .then(hintWords, () => [])
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<string[]>((resolve) => {
+      timer = setTimeout(resolve, SPEECH_HINTS_MS, [])
+    })
+    return Promise.race([words, late]).finally(() => clearTimeout(timer))
   }
 
   /** Return (`send`), or a click in the field (`hold`), while a comment is said into it */

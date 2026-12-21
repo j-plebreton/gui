@@ -1050,6 +1050,7 @@ function registerIpc() {
           timeline: traced?.timeline ?? [],
           cursor: traced?.cursor ?? null,
           audio: capture.narrated && audio instanceof Uint8Array ? audio : null,
+          hints: capture.narrated && capture.tab ? await capture.tab.speechHints() : [],
         })
         if (capture.tab?.recordings !== capture.store) {
           await capture.store.discard(capture.id)
@@ -1076,6 +1077,7 @@ function registerIpc() {
         if (!sender.isDestroyed()) sender.send(Events.dictation, update)
       },
       arm: (id) => armMicrophone(page, id),
+      hints: () => tab.speechHints(),
     })
     dictations.set(page, dictation)
     sender.once('destroyed', () => {

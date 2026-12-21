@@ -80,6 +80,26 @@ export function hintWords(value: unknown): string[] {
 }
 
 /**
+ * Names a person can see on the page, for the transcriber to expect when they're said: the
+ * parts of its title ("Login — Harbour Street Budget Planner"), then its headings. Run in the
+ * preview, in a world of its own; what it returns is page data, for `hintWords`.
+ */
+export const PAGE_WORDS = `(() => {
+  const words = []
+  const add = (text) => {
+    const cleaned = String(text || '').replace(/\\s+/g, ' ').trim()
+    if (cleaned && cleaned.length <= 60 && !words.includes(cleaned)) words.push(cleaned)
+  }
+  for (const part of document.title.split(/\\s+[\u2014\u2013|\u00b7:-]\\s+/)) add(part)
+  for (const heading of document.querySelectorAll('h1, h2, h3, [role="heading"]')) {
+    if (words.length >= 8) break
+    if (heading.checkVisibility && !heading.checkVisibility({ visibilityProperty: true })) continue
+    add(heading.textContent)
+  }
+  return words
+})()`
+
+/**
  * Main → the window's page: capture the microphone for comment `hold` (`listen`), or stop
  * capturing for it. Each comment has its own number, in every tab.
  */

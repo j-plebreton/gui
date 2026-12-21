@@ -27,6 +27,8 @@ export interface DictationPage {
   send(update: DictationUpdate): void
   /** Lets the page open the microphone once, for `id`; returns how to take that back. */
   arm(id: number): () => void
+  /** Names to expect: the preview page's (`ProjectTab.speechHints`) */
+  hints(): Promise<string[]>
 }
 
 interface Session {
@@ -58,7 +60,8 @@ export class Dictation {
     const start = ++this.starts
     const unavailable = this.deps.unavailable()
     if (unavailable) return { message: unavailable }
-    if (!(await this.deps.microphone())) return { message: MICROPHONE_OFF }
+    const [allowed, hints] = await Promise.all([this.deps.microphone(), this.page.hints()])
+    if (!allowed) return { message: MICROPHONE_OFF }
     // Another start, or a cancel, came while it asked for the microphone.
     if (start !== this.starts) return { message: '' }
     const id = ++ids
@@ -74,7 +77,7 @@ export class Dictation {
         },
         ended: (end) => this.ended(session, end),
       },
-      [],
+      hints,
     )
     return { id }
   }

@@ -58,6 +58,8 @@ export interface FinishedRecording {
   cursor?: CursorLog | null
   /** 16 kHz mono WAV of what the user said, for a narrated clip */
   audio?: Uint8Array | null
+  /** Names on the page, for the transcriber to expect */
+  hints?: readonly string[]
 }
 
 interface Draft {
@@ -237,7 +239,7 @@ export class Recordings {
   async finish(
     id: string,
     durationMs: number,
-    { timeline = [], cursor = null, audio = null }: FinishedRecording = {},
+    { timeline = [], cursor = null, audio = null, hints = [] }: FinishedRecording = {},
   ): Promise<RecordingAttachment> {
     const draft = this.draft
     if (!draft || draft.id !== id || this.disposed || draft.writing || draft.finishing)
@@ -286,7 +288,7 @@ export class Recordings {
     await writeFile(join(draft.dir, 'manifest.json'), JSON.stringify(manifest))
     this.draft = null
     this.unsent.add(id)
-    if (sound) this.transcribe(id)
+    if (sound) this.transcribe(id, hints)
     return this.attachment(manifest)
   }
 
@@ -295,7 +297,7 @@ export class Recordings {
    * it's done, and `onUpdate` passes the clip on. The audio is deleted either way, and a clip
    * that's kept never stays "Transcribing…": stopped with its project, it says so.
    */
-  private transcribe(id: string) {
+  private transcribe(id: string, hints: readonly string[]) {
     const dir = this.path(id)
     const audio = join(dir, 'audio.wav')
     const job: Job = { done: Promise.resolve(), abort: new AbortController(), discarded: false }
@@ -303,7 +305,7 @@ export class Recordings {
     job.done = (async () => {
       let narration: RecordingNarration = { status: 'failed', error: STOPPED }
       try {
-        const transcript = await transcribe(audio, signal)
+        const transcript = await transcribe(audio, signal, undefined, hints)
         const text = transcriptText(transcript)
         if (signal.aborted) return
         if (text) {

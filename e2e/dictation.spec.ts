@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from './helpers/test'
@@ -18,6 +18,7 @@ import { expect, test } from './helpers/test'
 const STUB = String.raw`
 const say = (line) => process.stdout.write(JSON.stringify(line) + '\n')
 if (process.argv.includes('--prepare')) process.exit(0)
+require('node:fs').writeFileSync(require('node:path').join(__dirname, 'args.json'), JSON.stringify(process.argv.slice(2)))
 say({ ready: true })
 let bytes = 0
 let guessed = false
@@ -69,6 +70,7 @@ test('Dictation: words said go into the message where the caret is, and settle w
       fixture: 'vite',
       env: { GUI_E2E_VOICE_HELPER: stub, GUI_E2E_VOICE_AUDIO: wav },
     })
+    await session.waitForPreview()
     const box = session.chat.getByRole('textbox', { name: /^Message / })
     await box.click()
     await box.pressSequentially('Please:')
@@ -79,6 +81,10 @@ test('Dictation: words said go into the message where the caret is, and settle w
     await expect(stop).toHaveAttribute('aria-pressed', 'true')
     // The guess is written after what was typed, with a space between.
     await expect(box).toHaveText('Please: Make the heading')
+    // The transcriber was told the names on the preview page: its title, then its heading.
+    const args = JSON.parse(readFileSync(join(doors, 'args.json'), 'utf8')) as string[]
+    expect(args).toContain('--listen')
+    expect(args.filter((_, index) => args[index - 1] === '--hint')).toEqual(['Gui Vite fixture'])
 
     await stop.click()
     // The settled words replace the guess, and the button is ready to dictate again.

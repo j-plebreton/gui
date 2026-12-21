@@ -165,15 +165,20 @@ export async function transcribe(
   file: string,
   signal: AbortSignal,
   helper = transcriberPath(),
+  hints: readonly string[] = [],
 ): Promise<Transcript> {
   const unavailable = transcriptionUnavailable()
   if (unavailable) throw new TranscribeError(unavailable)
+  // Names to expect: whisper.cpp's transcriber takes them for a file; Apple's, only to listen.
+  const args = [file]
+  if (isScript(helper))
+    for (const hint of hints) if (!hint.trimStart().startsWith('-')) args.push('--hint', hint)
   const { stdout, stderr, code } = await new Promise<{
     stdout: string
     stderr: string
     code: number | null
   }>((resolve, reject) => {
-    const child = spawnTranscriber(helper, [file], {
+    const child = spawnTranscriber(helper, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       signal,
       timeout: TIMEOUT_MS,

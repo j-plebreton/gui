@@ -53,6 +53,21 @@ describe.skipIf(!available)('transcribe', () => {
     })
   })
 
+  test('a script transcriber is told the names to expect; a program is not', async () => {
+    // It prints what it was asked, as a transcript.
+    const echo = `process.stdout.write(JSON.stringify({locale:'en-US',segments:[{start:0,end:1,text:JSON.stringify(process.argv.slice(2)),words:[]}]}))`
+    const fake = await helper('args', echo)
+    const result = await transcribe('in.wav', new AbortController().signal, fake, [
+      'Harbour Street Budget Planner',
+      '--locale',
+    ])
+    expect(JSON.parse(result.segments[0]?.text ?? '')).toEqual([
+      'in.wav',
+      '--hint',
+      'Harbour Street Budget Planner',
+    ])
+  })
+
   test('says why when this computer or language cannot transcribe', async () => {
     const unavailable = await helper('unavailable', 'console.error("nope"); process.exit(3)')
     await expect(transcribe('in.wav', new AbortController().signal, unavailable)).rejects.toThrow(
