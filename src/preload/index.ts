@@ -278,6 +278,8 @@ const api: GuiApi = {
   setNotifyWhenWaiting: send(Send.setNotifyWhenWaiting),
   setNotifyWhenDone: send(Send.setNotifyWhenDone),
   setSoundEffects: send(Send.setSoundEffects),
+  setSoundVolume: send(Send.setSoundVolume),
+  setSoundChoice: send(Send.setSoundChoice),
   deleteViewportPreset: send(Send.deleteViewportPreset),
   onPlaySound: (cb) => subscribe(Events.playSound, cb),
   reportError: send(Send.reportError),

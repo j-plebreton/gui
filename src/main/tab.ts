@@ -61,7 +61,7 @@ import { placeFrame, RULER_SIZE } from '../shared/layout'
 import { REVEAL_IN_FILES, THIS_COMPUTER, YOUR_COMPUTER } from '../shared/platform'
 import { PreviewText } from '../shared/preview-text'
 import { SHORTCUTS } from '../shared/shortcuts'
-import type { GuiSound } from '../shared/sounds'
+import { type GuiSound, soundToPlay } from '../shared/sounds'
 import { replyRunning } from '../shared/stop-question'
 import type { TooltipRequest } from '../shared/tooltip'
 import {
@@ -2385,9 +2385,11 @@ export class ProjectTab implements ChatPanelOwner {
 
   /** Plays one of Gui's synthesized chimes in this window's chrome (or records it in e2e tests). */
   private playSound(sound: GuiSound) {
+    const play = soundToPlay(sound, getPrefs())
+    if (!play) return
     if (recordTestSound(sound)) return
     const { win } = this.host
-    if (!this.disposed && !win.isDestroyed()) win.webContents.send(Events.playSound, sound)
+    if (!this.disposed && !win.isDestroyed()) win.webContents.send(Events.playSound, play)
   }
 
   /** The waiting notification was clicked: as if the user switched to this tab's card. */

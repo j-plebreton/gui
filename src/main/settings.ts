@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, type MessageBoxOptions, type WebContents } from 'electron'
 import { Events } from '../shared/ipc'
 import { IS_LINUX } from '../shared/platform'
+import { type GuiSound, type SoundChoice, soundVolumeFrom } from '../shared/sounds'
 import {
   type AgentId,
   CUSTOM_AGENT_PREFIX,
@@ -151,6 +152,8 @@ async function buildState(): Promise<SettingsState> {
     notifyWhenWaiting: prefs.notifyWhenWaiting,
     notifyWhenDone: prefs.notifyWhenDone,
     soundEffects: prefs.soundEffects,
+    soundVolume: prefs.soundVolume,
+    soundChoices: prefs.soundChoices,
     outsideAgents: outsideAgentsState(),
     cli,
     viewportPresets: prefs.viewportPresets,
@@ -219,6 +222,14 @@ export function setNotifyWhenDone(on: boolean) {
 
 export function setSoundEffects(on: boolean) {
   setPrefs({ soundEffects: on })
+}
+
+export function setSoundVolume(volume: number) {
+  setPrefs({ soundVolume: soundVolumeFrom(volume) })
+}
+
+export function setSoundChoice(sound: GuiSound, choice: SoundChoice) {
+  setPrefs({ soundChoices: { ...getPrefs().soundChoices, [sound]: choice } })
 }
 
 /** Custom Size…: in every window's viewport menu from now on, and in Settings to delete. */

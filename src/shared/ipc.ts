@@ -5,7 +5,7 @@ import type { DevicePoint, DeviceRect } from './coords'
 import type { DeviceInput, PreviewTarget } from './device'
 import type { FindCommand, FindResult } from './find'
 import type { GitHubState } from './github'
-import type { GuiSound } from './sounds'
+import type { GuiSound, SoundChoice, SoundPlay } from './sounds'
 import type { SymbolImages } from './symbols'
 import type { TooltipRequest } from './tooltip'
 import type {
@@ -271,6 +271,8 @@ export const Send = {
   setNotifyWhenWaiting: 'settings:notify-when-waiting',
   setNotifyWhenDone: 'settings:notify-when-done',
   setSoundEffects: 'settings:sound-effects',
+  setSoundVolume: 'settings:sound-volume',
+  setSoundChoice: 'settings:sound-choice',
   deleteViewportPreset: 'settings:delete-viewport-preset',
   reportError: 'app:report-error',
   openCustomAgentsFile: 'settings:open-agents-file',
@@ -351,7 +353,7 @@ export const Events = {
   account: 'account',
   /** Something for the board to do that a menu asked for (`BoardCommand`) */
   board: 'board',
-  /** Play one of Gui's synthesized chimes in the chrome renderer (`GuiSound`) */
+  /** Play one of Gui's synthesized chimes in the chrome renderer (`SoundPlay`) */
   playSound: 'sound:play',
 } as const
 
@@ -1037,10 +1039,14 @@ export interface GuiApi {
   setNotifyWhenDone(on: boolean): void
   /** Soft synthesized chimes for finished threads, waiting prompts, and errors */
   setSoundEffects(on: boolean): void
+  /** How loud Gui's chimes play, 0..1 */
+  setSoundVolume(volume: number): void
+  /** The chime for one moment, or none */
+  setSoundChoice(sound: GuiSound, choice: SoundChoice): void
   /** Takes the preview size `viewport` out of the viewport menu; a preview showing it keeps it */
   deleteViewportPreset(viewport: CustomViewport): void
   /** Main wants a synthesized chime played in this window's chrome */
-  onPlaySound(cb: (sound: GuiSound) => void): Unsubscribe
+  onPlaySound(cb: (play: SoundPlay) => void): Unsubscribe
   /** Agents outside Gui may use its tools; resolves once it listens (or failed to: see Settings) */
   setOutsideAgents(on: boolean): Promise<void>
   /** Opt-in: allow this machine's detected Tailscale DNS name on the outside MCP server */

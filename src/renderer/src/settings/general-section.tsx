@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { YOUR_COMPUTER_SENTENCE } from '../../../shared/platform'
 import { shortcutText } from '../../../shared/shortcuts'
-import { GUI_SOUNDS, type GuiSound } from '../../../shared/sounds'
+import {
+  GUI_SOUNDS,
+  GUI_TUNES,
+  type GuiSound,
+  isSoundChoice,
+  TUNE_LABELS,
+} from '../../../shared/sounds'
 import {
   customSize,
   type KeepAwakeMode,
@@ -13,6 +19,8 @@ import { Button } from '../components/ui/button'
 import { SegmentedControl, SegmentedControlItem } from '../components/ui/segmented-control'
 import { Switch } from '../components/ui/switch'
 import { gui } from '../lib/api'
+import { cn } from '../lib/cn'
+import { Select } from '../lib/field'
 import { Play } from '../lib/icons'
 import { playGuiSound } from '../lib/sounds'
 import { List, ListItem } from '../lib/surface'
@@ -23,9 +31,9 @@ const NOTIFY_WAITING_LABEL = 'Notify me when an agent is waiting for me'
 const SOUND_EFFECTS_LABEL = 'Play sounds'
 
 const SOUND_LABELS: Record<GuiSound, string> = {
-  done: 'Finished',
-  waiting: 'Needs input',
-  error: 'Error',
+  done: 'When an agent finishes',
+  waiting: 'When an agent needs input',
+  error: 'When an agent hits an error',
 }
 
 const KEEP_AWAKE_SEGMENTS: readonly { value: KeepAwakeMode; label: string }[] = [
@@ -50,12 +58,21 @@ const WHILE_WORKING_OPTIONS: readonly { value: WhileWorking; label: string }[] =
 /** Settings → General: app-wide chat layout, message queuing, notifications, sounds, preview sizes, and power behavior. */
 export function GeneralSection({ settings }: { settings: SettingsState }) {
   const position = settings.chatSidebar ? settings.chatSidebarSide : 'floating'
-  const [previewIndex, setPreviewIndex] = useState(0)
-
-  const previewSound = () => {
-    const sound = GUI_SOUNDS[previewIndex % GUI_SOUNDS.length] ?? 'done'
-    playGuiSound(sound, { force: true })
-    setPreviewIndex((i) => (i + 1) % GUI_SOUNDS.length)
+  /** The volume while its slider is dragged; saved when it's let go */
+  const [dragged, setDragged] = useState<number | null>(null)
+  const volume = dragged ?? settings.soundVolume
+  const sounding = settings.soundEffects
+  /** Plays what's chosen for `sound` at `level`, to hear it before it's needed. */
+  const preview = (sound: GuiSound, level = volume) => {
+    const choice = settings.soundChoices[sound]
+    if (choice !== 'off') playGuiSound(choice, level, { force: true })
+  }
+  const firstHeard = GUI_SOUNDS.find((sound) => settings.soundChoices[sound] !== 'off') ?? 'done'
+  const saveVolume = () => {
+    if (dragged === null) return
+    gui.setSoundVolume(dragged)
+    preview(firstHeard, dragged)
+    setDragged(null)
   }
 
   return (
@@ -137,28 +154,86 @@ export function GeneralSection({ settings }: { settings: SettingsState }) {
             heading={<label htmlFor="sound-effects">{SOUND_EFFECTS_LABEL}</label>}
             detail="Soft chimes when an agent finishes, asks for input, or hits an error."
             trailing={
+              <Switch
+                id="sound-effects"
+                aria-label={SOUND_EFFECTS_LABEL}
+                checked={sounding}
+                onCheckedChange={(on) => {
+                  gui.setSoundEffects(on)
+                  if (on) preview(firstHeard)
+                }}
+              />
+            }
+          />
+          <ListItem
+            heading={
+              <label htmlFor="sound-volume" className={cn(!sounding && 'text-muted')}>
+                Volume
+              </label>
+            }
+            trailing={
               <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={Play}
-                  title={`Preview sound (${SOUND_LABELS[GUI_SOUNDS[previewIndex % GUI_SOUNDS.length] ?? 'done']})`}
-                  onClick={previewSound}
-                >
-                  Preview
-                </Button>
-                <Switch
-                  id="sound-effects"
-                  aria-label={SOUND_EFFECTS_LABEL}
-                  checked={settings.soundEffects}
-                  onCheckedChange={(on) => {
-                    gui.setSoundEffects(on)
-                    if (on) playGuiSound('done', { force: true })
-                  }}
+                <input
+                  id="sound-volume"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={!sounding}
+                  value={Math.round(volume * 100)}
+                  onChange={(event) => setDragged(Number(event.currentTarget.value) / 100)}
+                  onPointerUp={saveVolume}
+                  onKeyUp={saveVolume}
+                  onBlur={saveVolume}
+                  className="w-36 accent-accent disabled:opacity-50"
                 />
+                <span className="w-9 text-right text-small text-muted tabular-nums">
+                  {Math.round(volume * 100)}%
+                </span>
               </div>
             }
           />
+          {GUI_SOUNDS.map((sound) => (
+            <ListItem
+              key={sound}
+              heading={
+                <label htmlFor={`sound-${sound}`} className={cn(!sounding && 'text-muted')}>
+                  {SOUND_LABELS[sound]}
+                </label>
+              }
+              trailing={
+                <>
+                  <Select
+                    id={`sound-${sound}`}
+                    disabled={!sounding}
+                    value={settings.soundChoices[sound]}
+                    onChange={(event) => {
+                      const choice = event.currentTarget.value
+                      if (!isSoundChoice(choice)) return
+                      gui.setSoundChoice(sound, choice)
+                      if (choice !== 'off') playGuiSound(choice, volume, { force: true })
+                    }}
+                  >
+                    {GUI_TUNES.map((tune) => (
+                      <option key={tune} value={tune}>
+                        {TUNE_LABELS[tune]}
+                      </option>
+                    ))}
+                    <option value="off">None</option>
+                  </Select>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    icon={Play}
+                    aria-label={`Preview: ${SOUND_LABELS[sound]}`}
+                    title="Preview"
+                    disabled={!sounding || settings.soundChoices[sound] === 'off'}
+                    onClick={() => preview(sound)}
+                  />
+                </>
+              }
+            />
+          ))}
         </List>
       </SettingsGroup>
 

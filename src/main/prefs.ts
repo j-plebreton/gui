@@ -7,6 +7,14 @@ import { isPreviewTarget, type PreviewTarget } from '../shared/device'
 import { DRAWER_HEIGHT } from '../shared/layout'
 import { currentModelValue, parseRecents, withRecent } from '../shared/recent-models'
 import {
+  DEFAULT_SOUND_CHOICES,
+  DEFAULT_SOUND_VOLUME,
+  type GuiSound,
+  type SoundChoice,
+  soundChoicesFrom,
+  soundVolumeFrom,
+} from '../shared/sounds'
+import {
   type AgentId,
   currentAgentId,
   customSize,
@@ -92,6 +100,10 @@ export interface Prefs {
   notifyWhenDone: boolean
   /** Soft synthesized chimes when an agent finishes, asks for input, or stops with an error */
   soundEffects: boolean
+  /** How loud the chimes play, 0..1 */
+  soundVolume: number
+  /** The chime for each moment, or none */
+  soundChoices: Record<GuiSound, SoundChoice>
   /**
    * The version Gui last quit to install while nobody was using it (updates.ts). A Gui that
    * isn't on it doesn't quit for it again; cleared once it no longer applies.
@@ -132,6 +144,8 @@ const DEFAULTS: Prefs = {
   notifyWhenWaiting: true,
   notifyWhenDone: true,
   soundEffects: true,
+  soundVolume: DEFAULT_SOUND_VOLUME,
+  soundChoices: { ...DEFAULT_SOUND_CHOICES },
   idleQuitFor: null,
   moveDeclined: false,
 }
@@ -325,6 +339,8 @@ export function getPrefs(): Prefs {
           : DEFAULTS.notifyWhenDone,
       soundEffects:
         typeof parsed.soundEffects === 'boolean' ? parsed.soundEffects : DEFAULTS.soundEffects,
+      soundVolume: soundVolumeFrom(parsed.soundVolume),
+      soundChoices: soundChoicesFrom(parsed.soundChoices),
       idleQuitFor: typeof parsed.idleQuitFor === 'string' ? parsed.idleQuitFor : null,
       moveDeclined: parsed.moveDeclined === true,
     }

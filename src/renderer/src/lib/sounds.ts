@@ -1,4 +1,4 @@
-import { type GuiSound, renderSoundPcm } from '../../../shared/sounds'
+import { type GuiTune, renderSoundPcm } from '../../../shared/sounds'
 
 /** Suspend the audio context shortly after playback so laptops keep CoreAudio asleep at rest. */
 const IDLE_SUSPEND_MS = 1500
@@ -8,7 +8,7 @@ const COOLDOWN_MS = 250
 let context: AudioContext | null = null
 let suspendTimer: ReturnType<typeof setTimeout> | null = null
 const buffers = new Map<string, AudioBuffer>()
-const lastPlayed = new Map<GuiSound, number>()
+const lastPlayed = new Map<GuiTune, number>()
 
 function audioContext(): AudioContext | null {
   if (typeof AudioContext === 'undefined') return null
@@ -19,7 +19,7 @@ function audioContext(): AudioContext | null {
   return context
 }
 
-function bufferFor(ctx: AudioContext, kind: GuiSound): AudioBuffer {
+function bufferFor(ctx: AudioContext, kind: GuiTune): AudioBuffer {
   const key = `${kind}@${ctx.sampleRate}`
   const cached = buffers.get(key)
   if (cached) return cached
@@ -39,10 +39,11 @@ function scheduleSuspend(ctx: AudioContext, delayMs: number) {
 }
 
 /**
- * Plays one of Gui's synthesized chimes (`done`, `waiting`, `error`). Safe to call from any
- * renderer (chrome or Settings preview); fails silently if the OS has no audio output.
+ * Plays one of Gui's synthesized chimes at `volume` (0..1 of its full level). Safe to call
+ * from any renderer (chrome or Settings preview); fails silently if the OS has no audio output.
  */
-export function playGuiSound(kind: GuiSound, { force = false } = {}) {
+export function playGuiSound(kind: GuiTune, volume: number, { force = false } = {}) {
+  if (volume <= 0) return
   const now = performance.now()
   if (!force) {
     const prev = lastPlayed.get(kind) ?? -Infinity
@@ -58,7 +59,9 @@ export function playGuiSound(kind: GuiSound, { force = false } = {}) {
     const buffer = bufferFor(ctx, kind)
     const source = ctx.createBufferSource()
     source.buffer = buffer
-    source.connect(ctx.destination)
+    const gain = ctx.createGain()
+    gain.gain.value = volume
+    source.connect(gain).connect(ctx.destination)
     source.start()
     scheduleSuspend(ctx, Math.ceil(buffer.duration * 1000) + IDLE_SUSPEND_MS)
   }

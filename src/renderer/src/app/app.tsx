@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
 import { FOCUS_BAR_HEIGHT, TOOLBAR_HEIGHT } from '../../../shared/layout'
+import { isSoundPlay } from '../../../shared/sounds'
 import type { WindowState } from '../../../shared/types'
 import { gui } from '../lib/api'
 import { cn } from '../lib/cn'
@@ -50,7 +51,13 @@ export function App() {
       }),
     [],
   )
-  useEffect(() => gui.onPlaySound((sound) => playGuiSound(sound)), [])
+  useEffect(
+    () =>
+      gui.onPlaySound((play) => {
+        if (isSoundPlay(play)) playGuiSound(play.tune, play.volume)
+      }),
+    [],
+  )
   // Voice mode's microphone, which main opens for each comment said at the page.
   useEffect(() => captureVoice(), [])
   // ⇧R shows or hides the rulers (app/rulers.tsx); in the page, its preload hears it. Never

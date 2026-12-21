@@ -54,6 +54,7 @@ import {
   type ShortcutSpec,
   VIEWPORT_SHORTCUTS,
 } from '../shared/shortcuts'
+import { isGuiSound, isSoundChoice } from '../shared/sounds'
 import {
   MAX_TOOLTIP_DETAIL,
   MAX_TOOLTIP_LABEL,
@@ -192,7 +193,9 @@ import {
   setNotifyWhenDone,
   setNotifyWhenWaiting,
   setShareUsage,
+  setSoundChoice,
   setSoundEffects,
+  setSoundVolume,
   setWhileWorking,
   untrustProject,
   untrustRemoteOrigin,
@@ -1527,6 +1530,12 @@ function registerIpc() {
   onSettings(Send.setNotifyWhenWaiting, (on) => typeof on === 'boolean' && setNotifyWhenWaiting(on))
   onSettings(Send.setNotifyWhenDone, (on) => typeof on === 'boolean' && setNotifyWhenDone(on))
   onSettings(Send.setSoundEffects, (on) => typeof on === 'boolean' && setSoundEffects(on))
+  onSettings(Send.setSoundVolume, (volume) => {
+    if (typeof volume === 'number' && Number.isFinite(volume)) setSoundVolume(volume)
+  })
+  onSettings(Send.setSoundChoice, (sound, choice) => {
+    if (isGuiSound(sound) && isSoundChoice(choice)) setSoundChoice(sound, choice)
+  })
   onSettings(Send.deleteViewportPreset, (viewport) => {
     if (isCustomViewport(viewport)) deleteViewportPreset(viewport)
   })
