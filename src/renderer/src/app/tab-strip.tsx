@@ -385,30 +385,31 @@ export function TabStrip({ state }: { state: WindowState }) {
                     close: () => gui.closeTab(tab.id),
                   })
                 }
+                // At rest the name has the tab to its end; the close button lies over it.
                 className={cn(
                   TAB_LABEL,
-                  'flex-1 pr-7 pl-1',
+                  'flex-1 px-2',
                   // Carried, it stays solid rather than dimmed as pressed.
                   !dragged && PRESS,
                 )}
               >
                 <KindIcon
                   kind={tab.kind}
-                  size="sm"
                   className={cn(
                     'transition-colors',
-                    !active && 'text-subtle group-hover:text-muted',
+                    active ? 'text-muted' : 'text-subtle group-hover:text-muted',
                   )}
                 />
                 <span className="min-w-0 flex-1 truncate">{name}</span>
                 {tab.status !== 'idle' && <StatusMark status={tab.status} />}
               </button>
-              {/* The pointer's way to close; the keyboard's is Delete on the tab, or ⌘W. On a
-                  tab that isn't shown it fades in with the pointer, and while the tab has focus. */}
+              {/* The pointer's way to close; the keyboard's is Delete on the tab, or ⌘W. It
+                  fades in with the pointer, and with the keyboard on the tab, over the status. */}
               <TabCloseButton
                 name={name}
                 onClose={() => gui.closeTab(tab.id)}
-                reveal={active ? 'always' : 'hover'}
+                reveal="hover"
+                selected={active}
               />
             </div>
           )
@@ -459,8 +460,9 @@ function growIn(el: HTMLElement) {
 
 /**
  * The agent working, a permission card waiting for an answer (an accent StatusDot), or
- * something that failed, in one 12px slot after the tab's name so the leading icon and title
- * never shift as status changes. The tab's name says which to assistive tech.
+ * something that failed, in one 12px slot at the tab's end, where its close button shows, so
+ * the leading icon and title never shift as status changes. The tab's name says which to
+ * assistive tech.
  */
 function StatusMark({ status }: { status: TabStatus }) {
   return (

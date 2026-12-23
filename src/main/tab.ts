@@ -15,6 +15,7 @@ import {
   nativeImage,
   screen,
   shell,
+  type View,
   type WebContents,
   WebContentsView,
   type WebFrameMain,
@@ -72,6 +73,7 @@ import {
   type ChatGrab,
   type ChatSnapshot,
   type ComparisonSide,
+  type ConsentLine,
   customSize,
   type DevServerState,
   type DrawerState,
@@ -121,6 +123,8 @@ import { AgentViewport, viewportForWidth } from './agent-viewport'
 import { declaresOwnPermissions } from './agents'
 import { track } from './analytics'
 import type { AppStartFailure } from './analytics-queue'
+import { portOf } from './app-address'
+import { AppWait, nothingAnswered } from './app-wait'
 import { isAutoApprove, setAutoApprove as saveAutoApprove } from './auto-approve'
 import { boardIdOf, canvasId, listBoards, viewFile, writeManifest } from './board'
 import { copyFrames, pastedFrames } from './board-clipboard'
@@ -134,7 +138,7 @@ import { discardChatImages, saveChatImages } from './chat-image-assets'
 import { listedModels, modelsUnder, offersChoice, pickerFields } from './chat-models'
 import { Checkpoints } from './checkpoints'
 import { openExternal } from './desktop-open'
-import { DevServer } from './dev-server'
+import { anyLoopbackOpen, DevServer } from './dev-server'
 import { type DeveloperToolsStatus, developerTools } from './developer-tools'
 import { openExpoApp } from './device/expo'
 import { ExpoViews } from './device/expo-views'
@@ -201,6 +205,7 @@ import {
   recordInstalled,
   settleSetup,
 } from './setup'
+import type { StillView } from './sheet-stills'
 import { getShellEnv } from './shell-env'
 import {
   MAX_START_COMMAND,
@@ -244,10 +249,12 @@ import { hideWindowTooltip, windowTooltip } from './tooltip'
 import {
   agreeTo,
   askToTrust,
+  consentText,
   isTrusted,
   promptName,
   promptText,
   recordTrustedScripts,
+  scriptLines,
   type TrustedScripts,
   trust,
   trustedScripts,
@@ -340,7 +347,7 @@ const CHROME_ESC_FREE = `(() => {
 /** What the setup card shows to agree to, before main gives it an id */
 type ShownConsent = Omit<SetupConsent, 'id'>
 /** One agreement covers the agent too: the card says so under what runs. */
-const AGENT_TOO = `Your agent will work in this folder too. It loads the project's own agent settings (like .claude/settings.json), which can run commands on ${YOUR_COMPUTER}. Only start projects you trust.`
+const AGENT_TOO = `Your agent will work in this folder too. It loads the project’s own agent settings (like .claude/settings.json), which can run commands on ${YOUR_COMPUTER}. Only start projects you trust.`
 /** A project trusted to run a start command set in Gui, and nothing of its own yet */
 const NOTHING_AGREED: TrustedScripts = { starts: {}, installs: null }
 /** The package.json a script is in, as the trust prompt names it: the app's folder's or the root's. */
@@ -734,10 +741,35 @@ export class ProjectTab implements ChatPanelOwner {
    */
   private canvasInRepo = false
   /**
-   * The preview's current page is Chromium's error page for a load that failed. It fires
-   * dom-ready like any page, which must not take the failure back.
+   * The preview's current page isn't the app's: it's Chromium's error page for a load that
+   * failed, which fires dom-ready like any page and must not take the failure back; or it came
+   * without its scripts, and is waited for (`scriptFailure`).
    */
   private loadFailed = false
+  /** Why a script of the current page's own got no answer (a net error), if one didn't. */
+  private scriptFailure: string | null = null
+  /**
+   * The page on its way is from a run of the app's server that's over (`dropAppLoad`): its
+   * failing isn't news.
+   */
+  private loadDropped = false
+  /**
+   * The app's page, which nothing answered as its server restarted, waited for (app-wait.ts):
+   * the preview loads it once the app answers, saying it couldn't only after GIVE_UP_MS.
+   */
+  private readonly appWait = new AppWait({
+    answers: (url) => anyLoopbackOpen(portOf(url)),
+    // Never `loadPreview`, which would take the message back each time it looks.
+    load: (url) => this.preview.webContents.loadURL(url),
+    // A page on its way, not the error page of a load that failed (which takes a moment too).
+    busy: () => this.preview.webContents.isLoading() && !this.loadFailed,
+    giveUp: (url, failure) => this.showLoadFailure(url, failure),
+    now: () => Date.now(),
+    setTimer: (run, ms) => {
+      const timer = setTimeout(run, ms)
+      return () => clearTimeout(timer)
+    },
+  })
   /** The view that had the keyboard when the preview's page started loading (`keepKeyboard`). */
   private keyboardBeforeLoad: WebContents | null = null
   /** The user's clicks and keys in the preview, which a page needs to open a browser tab. */
@@ -1062,6 +1094,18 @@ export class ProjectTab implements ChatPanelOwner {
     } catch {
       return undefined
     }
+  }
+
+  /**
+   * A script didn't load, and why (a net error), in the page `webContentsId`. In this tab's
+   * preview, one from the page's own address that nothing answered for says its server went
+   * away as the page came: the page isn't all there (`dom-ready`).
+   */
+  scriptFailed(webContentsId: number, url: string, failure: string) {
+    if (this.disposed || this.preview.webContents.isDestroyed()) return
+    const wc = this.preview.webContents
+    if (wc.id !== webContentsId || !nothingAnswered(failure)) return
+    if (originOf(url) === originOf(wc.getURL())) this.scriptFailure = failure
   }
 
   /** The chat panel is the tab's own page; the chrome belongs to the window. */
@@ -2115,6 +2159,7 @@ export class ProjectTab implements ChatPanelOwner {
       devOrigin: () => this.devOrigin(),
       currentUrl: () => this.state.preview.url,
       navigate: (url) => this.loadPreview(url),
+      loaded: () => this.pageFailure(),
       openFrame: board ? (url) => this.navigateToFrame(board, url) : undefined,
       logs: () => this.getLogs(),
       viewScale: () => this.emulation.scale,
@@ -2555,37 +2600,41 @@ export class ProjectTab implements ChatPanelOwner {
         }
         return this.agreed()
       }
-      const changes = [
-        ...(changed
-          ? [`The dev server, ${this.startDescription(project)}:\n${this.startScript(project)}`]
-          : []),
-        ...installsChanged.map((key) => this.installScript(project, now, key)),
+      const many = (changed ? 1 : 0) + installsChanged.length > 1
+      const details: ConsentLine[] = [
+        { text: `Since you last started it, ${many ? 'these changed' : 'this changed'}:` },
       ]
-      const install = installing
-        ? `\n\nGui will install dependencies (${this.installDescription(installs)}) and start it.`
-        : ''
+      if (changed) {
+        details.push({ text: `The dev server, ${this.startDescription(project)}:` })
+        details.push(...this.startScript(project))
+      }
+      for (const key of installsChanged) details.push(...this.installScript(project, now, key))
+      if (installing) {
+        const installed = this.installDescription(installs)
+        details.push({ text: `Gui will install dependencies (${installed}) and start it.` })
+      }
       return ask(
-        {
-          action: installing ? 'install' : 'start',
-          changed: true,
-          details: `Since you last started it, ${changes.length > 1 ? 'these changed' : 'this changed'}:\n\n${changes.join('\n\n')}${install}`,
-        },
+        { action: installing ? 'install' : 'start', changed: true, details },
         agreedScripts(now, installing, saved),
       )
     }
 
     // Scripts and folder names come from the project: shown cleaned up and cut short.
-    const start = `Then it starts the dev server, ${this.startDescription(project)}:\n\n${this.startScript(project)}`
-    const scripts = Object.keys(now.installs).map((key) => this.installScript(project, now, key))
-    const install = installing
-      ? `Gui installs dependencies (${this.installDescription(installs)}).${scripts.length ? ` Installing runs:\n\n${scripts.join('\n\n')}` : ''}\n\n`
-      : ''
+    const details: ConsentLine[] = []
+    if (installing) {
+      const keys = Object.keys(now.installs)
+      const runs = keys.length > 0 ? ' Installing runs:' : ''
+      details.push({
+        text: `Gui installs dependencies (${this.installDescription(installs)}).${runs}`,
+      })
+      for (const key of keys) details.push(...this.installScript(project, now, key))
+    }
+    details.push({
+      text: `${installing ? 'Then it' : 'Gui'} starts the dev server, ${this.startDescription(project)}:`,
+    })
+    details.push(...this.startScript(project), { text: AGENT_TOO })
     return ask(
-      {
-        action: installing ? 'install' : 'start',
-        changed: false,
-        details: `${install}${installing ? start : start.replace('Then it starts', 'Gui starts')}\n\n${AGENT_TOO}`,
-      },
+      { action: installing ? 'install' : 'start', changed: false, details },
       agreedScripts(now, installing, null),
     )
   }
@@ -2597,7 +2646,11 @@ export class ProjectTab implements ChatPanelOwner {
   private async confirmFolder(project: ProjectInfo, agreed: string | null) {
     if (await isTrusted(project.root)) return this.agreed()
     const scripts = (await trustedScripts(project.root)) ?? NOTHING_AGREED
-    const consent: ShownConsent = { action: 'trust', changed: false, details: AGENT_TOO }
+    const consent: ShownConsent = {
+      action: 'trust',
+      changed: false,
+      details: [{ text: AGENT_TOO }],
+    }
     return this.askOnCard(project, consent, scripts, agreed, null)
   }
 
@@ -2628,8 +2681,8 @@ export class ProjectTab implements ChatPanelOwner {
       const yes = await this.askToTrust(
         project.root,
         {
-          message: `${name}'s scripts changed`,
-          detail: `Your agent is restarting your app. ${consent.details}\n\nIt runs code on ${YOUR_COMPUTER}. Only start projects you trust.`,
+          message: `${name}’s scripts changed`,
+          detail: `Your agent is restarting your app. ${consentText(consent.details)}\n\nIt runs code on ${YOUR_COMPUTER}. Only start projects you trust.`,
           buttons: [
             consent.action === 'install' ? 'Install and Start' : 'Start Dev Server',
             'Not Now',
@@ -2668,15 +2721,15 @@ export class ProjectTab implements ChatPanelOwner {
    */
   private startScript(project: ProjectInfo) {
     const text = project.devScript ?? project.devCommand ?? ''
-    if (project.custom) return promptText(text, MAX_START_COMMAND)
-    return promptText(text, undefined, packageFile(project.appDir))
+    if (project.custom) return scriptLines(text, { max: MAX_START_COMMAND })
+    return scriptLines(text, { file: packageFile(project.appDir) })
   }
 
   /** "postinstall: patch-package", an install script for the trust prompt, as `startScript`. */
   private installScript(project: ProjectInfo, now: CurrentScripts, key: string) {
     // The app's own are keyed "folder: name" (`installScriptsOf`); the root's by name alone.
     const file = packageFile(key.includes(': ') ? project.appDir : null)
-    return `${promptName(key)}: ${promptText(now.installs[key] ?? '', undefined, file)}`
+    return scriptLines(now.installs[key] ?? '', { label: `${promptName(key)}: `, file })
   }
 
   /** "bun run dev in apps/web", project text cleaned up. */
@@ -2777,6 +2830,7 @@ export class ProjectTab implements ChatPanelOwner {
     this.clearFeedbackNotice()
     this.clearFeedbackWaiters()
     this.stopWatchingForApp()
+    this.appWait.stop()
     this.declinedStart = null
     this.consent = null
     this.startedSignature = null
@@ -3049,6 +3103,7 @@ export class ProjectTab implements ChatPanelOwner {
 
   private onDevServer(state: DevServerState) {
     this.sendPhoneUrl(state)
+    if (state.status !== 'running') this.dropAppLoad()
     const held = this.heldExit
     if (held?.generation === this.resources.generation && state.status === 'exited') {
       held.state = state
@@ -3133,6 +3188,7 @@ export class ProjectTab implements ChatPanelOwner {
     if (this.preview.webContents.getURL() === 'about:blank') {
       void this.loadPreview(this.state.preview.url)
     } else this.preview.webContents.reload()
+    this.showReloading()
   }
 
   /** Reloads without the cache, for a change a normal reload keeps serving stale. */
@@ -3143,6 +3199,12 @@ export class ProjectTab implements ChatPanelOwner {
     if (this.preview.webContents.getURL() === 'about:blank') {
       void this.loadPreview(this.state.preview.url)
     } else this.preview.webContents.reloadIgnoringCache()
+    this.showReloading()
+  }
+
+  /** Over Gui's own quiet load behind the message (`appWait`), nothing else says it's loading. */
+  private showReloading() {
+    if (this.appWait.loadingBehind) this.patchPreview({ loading: true })
   }
 
   /** Agent-callable preview device switch/query, respecting project lifetime and simulator boot. */
@@ -3469,12 +3531,77 @@ export class ProjectTab implements ChatPanelOwner {
   }
 
   private async loadPreview(url: string) {
+    // A load of its own, from the user, the agent or Gui: whatever the preview waited for is
+    // behind it.
+    this.appWait.stop()
     this.patchPreview({ url, error: null })
     try {
       await this.preview.webContents.loadURL(url)
     } catch {
       // did-fail-load reports the error state
     }
+  }
+
+  /** The card that says the page at `url` couldn't load, and why (`failure`, a net error). */
+  private showLoadFailure(url: string, failure: string) {
+    // The address is the one that failed, which Try again (a reload) loads again.
+    this.patchPreview({ url, error: loadFailure(failure, url), visible: false, loading: false })
+  }
+
+  /**
+   * `url` is the app's own, from its server on this computer, which is running: when nothing
+   * answers there, the preview waits for it. Not a remote preview's, a canvas's, nor another
+   * address the user typed. (A website the agent opened, and a phone, have pages of their own.)
+   */
+  private waitsForApp(url: string) {
+    // Its own state: a quit held back from the UI (`heldExit`) has stopped it all the same.
+    return this.resources.devServer?.state.status === 'running' && this.isAppPage(url)
+  }
+
+  /** `url` is on the app's own server, on this computer. */
+  private isAppPage(url: string) {
+    if (this.state.remote || this.resources.board) return false
+    const origin = originOf(url)
+    return origin !== null && this.appOrigins().includes(origin)
+  }
+
+  /** Ends a wait for the app's page: the page it showed on its way isn't, unless it is. */
+  private endAppWait() {
+    const silent = this.appWait.silent
+    this.appWait.stop()
+    if (silent && !this.preview.webContents.isLoading()) this.patchPreview({ loading: false })
+  }
+
+  /**
+   * The app's server stopped, or starts over: if the app's page isn't on screen yet (it's on its
+   * way, waited for, or failed), it won't come from that run. The canvas says how the server is
+   * doing, rather than that the app couldn't load.
+   */
+  private dropAppLoad() {
+    this.endAppWait()
+    const { url, visible, error } = this.state.preview
+    if (this.state.devServer.status !== 'running' || visible) return
+    if (!url || !this.isAppPage(url)) return
+    this.loadDropped = this.preview.webContents.isLoading()
+    if (error) this.patchPreview({ error: null })
+  }
+
+  /**
+   * Once a load in the preview is over, and Gui done waiting for an app whose server was
+   * restarting (app-wait.ts): why the page isn't there, for the agent, or null when it is.
+   */
+  private async pageFailure(): Promise<string | null> {
+    const outcome = await this.appWait.settled()
+    const { visible, error, url } = this.state.preview
+    if (visible && !error) return null
+    if (outcome === 'gave-up' && url) {
+      return `Nothing is answering at ${new URL(url).host} yet, so the page isn't loaded. Gui loads it in the preview once the app answers; dev_server_logs shows what its server is doing.`
+    }
+    if (error) return `The page didn't load: ${error.message}`
+    if (outcome === 'ended' || this.loadDropped) {
+      return "The page didn't load. dev_server_logs shows what the app's server is doing."
+    }
+    return null
   }
 
   private bindPreview() {
@@ -3487,13 +3614,15 @@ export class ProjectTab implements ChatPanelOwner {
       this.host.sendChrome(this, Events.findResult, result)
     })
     wc.on('did-start-loading', () => {
-      if (activeWc()) this.patchPreview({ loading: true })
+      // Gui's own look behind the message that the app couldn't load (app-wait.ts) isn't shown.
+      if (activeWc() && !this.appWait.loadingBehind) this.patchPreview({ loading: true })
     })
     wc.on('did-stop-loading', () => {
       if (!activeWc()) return
       this.keepKeyboard()
       this.keyboardBeforeLoad = null
-      this.patchPreview({ loading: false })
+      // Waiting for the app before saying it couldn't load, the page is still on its way.
+      if (!this.appWait.silent) this.patchPreview({ loading: false })
       // The open frame's page loaded: it didn't hang the preview on its way in.
       const board = this.resources.board
       if (board?.openId && board.frameAt(this.committedUrl) === board.openId) this.clearFrameCheck()
@@ -3503,6 +3632,9 @@ export class ProjectTab implements ChatPanelOwner {
     wc.on('did-start-navigation', (event) => {
       if (!activeWc() || !event.isMainFrame || event.isSameDocument) return
       this.loadFailed = false
+      this.loadDropped = false
+      // Somewhere else (Back, a link): the page the preview waited for isn't wanted any more.
+      if (event.url !== this.appWait.url) this.endAppWait()
       // An edit in place goes with its page.
       this.textEdit = null
       this.keyboardBeforeLoad = this.keyboardOwner()
@@ -3527,12 +3659,22 @@ export class ProjectTab implements ChatPanelOwner {
     wc.on('dom-ready', () => {
       if (!activeWc()) return
       this.keepKeyboard()
-      if (this.loadFailed || wc.getURL() === 'about:blank') return
+      const url = wc.getURL()
+      if (this.loadFailed || url === 'about:blank') return
+      // The app's server went away between the page and its scripts: still on its way, then.
+      const cut = this.waitsForApp(url) ? this.scriptFailure : null
+      if (cut && this.appWait.cutShort(url, cut)) {
+        this.loadFailed = true
+        this.patchPreview({ visible: false, loading: true })
+        return
+      }
+      this.appWait.shown()
       this.patchPreview({ visible: true, error: null })
     })
     wc.on('did-navigate', (_event, url) => {
       if (!activeWc()) return
       this.committedUrl = url
+      this.scriptFailure = null
       // A page committed: the process Gui was ending, if it was, is a new one by now.
       this.stopping = null
       this.reloadingFrame = null
@@ -3552,13 +3694,19 @@ export class ProjectTab implements ChatPanelOwner {
       // -3 is ERR_ABORTED, which fires for superseded navigations.
       if (!activeWc() || !isMainFrame || code === -3 || url === this.reloadingFrame) return
       this.loadFailed = true
-      // The address is the one that failed, which Try again (a reload) loads again.
-      this.patchPreview({
-        url,
-        error: loadFailure(description, url),
-        visible: false,
-        loading: false,
-      })
+      // Its server was stopped, or started over, meanwhile: the canvas says so.
+      if (this.loadDropped) return
+      // Nothing answered at the app's own address while its server runs: it's restarting, most
+      // likely, so the preview waits for it (app-wait.ts) and the page stays on its way.
+      if (nothingAnswered(description) && this.waitsForApp(url)) {
+        this.appWait.failed(url, description)
+        if (this.appWait.silent) {
+          this.patchPreview({ url, error: null, visible: false, loading: true })
+        }
+        return
+      }
+      this.appWait.stop()
+      this.showLoadFailure(url, description)
     })
     wc.on('render-process-gone', (_event, details) => {
       if (!activeWc()) return
@@ -3577,6 +3725,7 @@ export class ProjectTab implements ChatPanelOwner {
         return
       }
       this.clearFrameCheck()
+      this.appWait.stop()
       this.patchPreview({
         error: stopping?.hung ? HUNG_FRAME : crashFailure(details.reason),
         visible: false,
@@ -4770,7 +4919,7 @@ export class ProjectTab implements ChatPanelOwner {
       const message = error instanceof Error ? error.message : String(error)
       if (error instanceof NotPicked) return chat.setSelectionError(message)
       const what = pending?.kind === 'element' ? 'element' : 'area'
-      chat.setSelectionError(`Couldn't read that ${what}: ${message}`)
+      chat.setSelectionError(`Couldn’t read that ${what}: ${message}`)
     } finally {
       this.pendingPick = null
       this.picker.setBusy(false)
@@ -5203,7 +5352,7 @@ export class ProjectTab implements ChatPanelOwner {
       .then(openAsText)
       .catch((error: unknown) =>
         dialog.showErrorBox(
-          "Couldn't open the env file",
+          'Couldn’t open the env file',
           error instanceof Error ? error.message : String(error),
         ),
       )
@@ -5341,7 +5490,7 @@ export class ProjectTab implements ChatPanelOwner {
       } catch (error) {
         console.error('[gui] failed to clear the installed dependencies', error)
         if (current()) {
-          devServer.print("Gui couldn't record the dependency setup. Try installing again.")
+          devServer.print('Gui couldn’t record the dependency setup. Try installing again.')
           this.patchSetup({ dependencies: 'failed' })
         }
         return false
@@ -5367,7 +5516,7 @@ export class ProjectTab implements ChatPanelOwner {
       } catch (error) {
         console.error('[gui] failed to record the installed dependencies', error)
         if (current()) {
-          devServer.print("Gui couldn't record the installed dependencies. Try installing again.")
+          devServer.print('Gui couldn’t record the installed dependencies. Try installing again.')
           this.patchSetup({ dependencies: 'failed' })
         }
         return false
@@ -6256,7 +6405,7 @@ export class ProjectTab implements ChatPanelOwner {
   private attachScreenshot(png: Buffer, name: string) {
     if (!this.resources.chat) return false
     const image = nativeImage.createFromBuffer(png)
-    if (image.isEmpty()) throw new Error("Couldn't read the captured image")
+    if (image.isEmpty()) throw new Error('Couldn’t read the captured image')
     this.panel.focusChat()
     this.sendChat(Events.chatAttach, chatImage(image, name))
     return true
@@ -6336,13 +6485,48 @@ export class ProjectTab implements ChatPanelOwner {
       else this.endGuide()
     }
     this.emulation.set(live ? live.emulation : emulation)
-    // Guides follow the app's own page, at rest: not mid-morph, nor under a website or a sheet.
-    const guided = visible && !live && !website && !this.resources.board
-    this.guides.place(this.host.win.contentView, guided ? bounds : null, this.host.canvas)
+    // Guides follow the app's own page, at rest: not mid-morph, nor under a website. Under a
+    // sheet the rulers stay, as the chrome around them does, beside the page's picture
+    // (sheet-stills.ts); the guides' strip views leave the window with the page.
+    const guided = this.pageShown && area.width > 0 && !live && !website && !this.resources.board
+    const strips = covered ? null : this.host.win.contentView
+    this.guides.place(strips, guided ? bounds : null, this.host.canvas)
     // Mid-morph the chrome draws the device frame where the view is; this one shows once it rests.
     const rect = inCanvas(bounds, this.host.canvas)
     this.showFrame(frame && !this.showsPhone ? { viewport, rect, scale: frame.scale } : null)
     this.panel.layoutChat()
+  }
+
+  /**
+   * The tab's views on screen, bottom to top, each where it is, for the pictures a sheet opens
+   * over (sheet-stills.ts): the page or a website over it, what lies over the page (the
+   * rulers' guides, the pick overlay) and the chat, in this window. None on a screen without
+   * views (start, setup), nor while one is on its way somewhere (a morph, the chat moving),
+   * where its picture would soon be out of place.
+   */
+  stillViews(): StillView[] {
+    if (this.morph.active || this.panel.moving) return []
+    const website = this.website
+    const pages = new Set<View>(website ? [this.preview, website.view] : [this.preview])
+    const over = new Set<View>([this.picker.view, this.chatView])
+    if (website) over.add(website.picker.view)
+    // The app's page under a website is out of sight there.
+    const unseen = website?.view.getVisible() ? this.preview : null
+    const { children } = this.host.win.contentView
+    // The rulers' guides lie just above the page, under its pick overlay: a strip view each
+    // (guides.ts).
+    const page = children.indexOf(this.preview)
+    const overlay = children.indexOf(this.picker.view)
+    const guide = (index: number) => page !== -1 && page < index && index < overlay
+    const views: StillView[] = []
+    children.forEach((child, index) => {
+      const ours = pages.has(child) || over.has(child) || guide(index)
+      if (!ours || child === unseen || !(child instanceof WebContentsView)) return
+      const rect = child.getBounds()
+      if (child.getVisible() && rect.width > 0 && rect.height > 0)
+        views.push({ view: child, rect, opaque: pages.has(child) })
+    })
+    return views
   }
 
   /** Tells the chrome where the device frame is, to draw its edge and label, when that changes. */

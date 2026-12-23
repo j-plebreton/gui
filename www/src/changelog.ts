@@ -11,6 +11,28 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    version: '0.1.0-alpha.47',
+    date: '2026-12-22',
+    changes: [
+      'On Windows, closing Gui with an update waiting now shows the update’s progress. Before, Gui was gone for a while without a word, and a shortcut opened in that time could be deleted. This update brings a lost Start menu shortcut back.',
+      'Signing in works on networks that need a proxy, and on computers with a company’s own certificate. When Gui can’t reach its account service, it says why, instead of “fetch failed”.',
+    ],
+  },
+  {
+    version: '0.1.0-alpha.46',
+    date: '2026-12-22',
+    changes: [
+      'Fixed a freeze on Windows: when an agent finished, the window could stand still and then reload, because Gui’s chime waited for the computer’s sound driver. A slow paste now gets time to arrive, too, instead of the chat reloading.',
+      'A calmer look: the chat, toolbar, start screen, Settings, dialogs and menus have fewer boxes, less color and less to read. The toolbar keeps every tool, and the one that’s on opens to show its name.',
+      'Click a change’s before or after picture in the chat to see it large, then use ← and → to go between the two.',
+      'If your app’s server restarts while its page loads, Gui waits and shows the page by itself, instead of saying it couldn’t load or staying blank. When Gui stops a website in the preview from opening a local address, the page stays as it was.',
+      'On Linux, menus now look like the rest of Gui.',
+      'OpenCode now needs version 2.2.6 or later, and its Install button opens the right page.',
+      'When cloning or making a project fails, Gui says why in plain words.',
+      'When a part of Gui doesn’t answer for some seconds, the crash report now says whether a click, a key or a paste came just before (never which key, or what you pasted) and how busy your computer was. Settings → Account turns crash reports off.',
+    ],
+  },
+  {
     version: '0.1.0-alpha.45',
     date: '2026-12-21',
     changes: [

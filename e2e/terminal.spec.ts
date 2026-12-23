@@ -481,11 +481,11 @@ test("the dev server's flood reaches the drawer in a few messages, only while it
   expect((await measureFlood(session, 'logs-', 2)).messagesPerSecond).toBe(0)
   expect((await logs()).end - hidden).toBeGreaterThan(1_000_000)
 
-  // Stopped, it says so under the last of the flood.
+  // Stopped, it says so quietly under the last of the flood, without what it printed dying.
   await session.chrome.evaluate(() => window.gui.stopDevServer())
   await waitFor(async () => (await session.state()).devServer.status === 'idle', 'the stop')
   await session.chrome.evaluate(() => window.gui.showLogs())
-  await expect.poll(() => screenText(rows)).toContain('[process exited with code')
+  await expect.poll(() => screenText(rows)).toContain('Stopped')
   await expect.poll(() => screenText(rows)).toContain('gui-server-flood')
 })
 

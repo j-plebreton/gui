@@ -593,7 +593,7 @@ export class BoardSession extends EventEmitter<BoardSessionEvents> {
     const room = frameLimit() - this.manifest.frames.length
     if (specs.length > room)
       throw new Error(
-        `A canvas holds up to ${frameLimit()} frames, so there's room for ${room} more, not ${specs.length}. Delete some first.`,
+        `A canvas holds up to ${frameLimit()} frames, so there’s room for ${room} more, not ${specs.length}. Delete some first.`,
       )
     const before = new Set(this.manifest.frames.map((frame) => frame.id))
     const redo = this.redoStack

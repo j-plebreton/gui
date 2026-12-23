@@ -14,6 +14,8 @@ export const SYMBOLS = {
   ChevronLeft: 'chevron.left',
   ChevronRight: 'chevron.right',
   ChevronUp: 'chevron.up',
+  // A select's mark: it opens a menu of choices rather than a list below it.
+  ChevronsUpDown: 'chevron.up.chevron.down',
   Circle: 'circle',
   // An outline ring, as the toolbar's other tools are outlines; a solid dot outweighed them.
   CircleDot: 'record.circle',

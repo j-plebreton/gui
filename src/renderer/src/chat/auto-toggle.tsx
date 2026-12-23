@@ -62,7 +62,7 @@ function OwnSetting({ agentName }: { agentName: string }) {
     // Gives way before the model name does (shrink-[4]).
     <span
       className="inline-flex h-7 min-w-0 shrink-[4] items-center px-2 text-small text-subtle"
-      title={`Uses ${agentName}'s own setting. Gui can't switch it to a mode that asks first, so ${agentName}'s settings decide what it asks about. When it does ask, Auto answers for you; Ask leaves it to you.`}
+      title={`Uses ${agentName}’s own setting. Gui can’t switch it to a mode that asks first, so ${agentName}’s settings decide what it asks about. When it does ask, Auto answers for you; Ask leaves it to you.`}
     >
       <span className="truncate">{agentName}'s own setting</span>
     </span>

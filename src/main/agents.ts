@@ -387,7 +387,7 @@ async function readCustomFile() {
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new Error("agents.json isn't valid JSON. Fix it with Edit agents.json first.")
+    throw new Error('agents.json isn’t valid JSON. Fix it with Edit agents.json first.')
   }
   if (!isRecord(parsed)) {
     throw new Error('agents.json should hold an object of agents by name. Fix it first.')
@@ -420,7 +420,7 @@ export async function saveCustomAgent(originalName: string | null, entry: Custom
   }
   const file = await readCustomFile()
   if (name !== originalName && name in file.servers) {
-    throw new Error(`There's already an agent called ${name}.`)
+    throw new Error(`There’s already an agent called ${name}.`)
   }
   const previous =
     originalName !== null && isRecord(file.servers[originalName]) ? file.servers[originalName] : {}
@@ -479,7 +479,7 @@ export async function resolveAgent(id: AgentId): Promise<AgentDefinition> {
   const name = id.slice(CUSTOM_AGENT_PREFIX.length)
   throw new Error(
     error
-      ? `Couldn't read agents.json: ${error}`
+      ? `Couldn’t read agents.json: ${error}`
       : `${name} is no longer in agents.json. Pick another agent or add it back.`,
   )
 }
@@ -597,7 +597,7 @@ export function agentMenuItems(
       submenu: missing.map((agent) => ({
         label: agent.name,
         sublabel: agent.command
-          ? `Can't find the ${agent.command} command on ${THIS_COMPUTER}`
+          ? `Can’t find the ${agent.command} command on ${THIS_COMPUTER}`
           : undefined,
         enabled: false,
       })),

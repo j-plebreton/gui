@@ -31,7 +31,7 @@ export async function openManifest(
     await replaceFile(path, aside)
   } catch (error) {
     // Rebuilt, it would be saved over the broken file: better the canvas doesn't open.
-    throw new Error(`The canvas's ${BOARD_MANIFEST} can't be read or moved aside.`, {
+    throw new Error(`The canvas’s ${BOARD_MANIFEST} can’t be read or moved aside.`, {
       cause: error,
     })
   }

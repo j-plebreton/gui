@@ -36,6 +36,12 @@ const ANSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}\\][^\u0007]*(?:\u0007
 const LOCAL_URL =
   /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|[\w-]+\.localhost)(?::\d{2,5})?[^\s'"]*/g
 
+/** The log's last line after a stop that was asked for: quiet, as nothing went wrong. */
+const STOPPED = `\r\n${ESC}[2mStopped${ESC}[0m\r\n`
+
+/** The log's last line after any other exit (a crash, a task finishing), with its code. */
+const exitedLine = (code: number) => `\r\n${ESC}[2m[process exited with code ${code}]${ESC}[0m\r\n`
+
 const stripAnsi = (text: string) => text.replace(ANSI, '')
 
 let lastLogsId = 0
@@ -188,7 +194,6 @@ export class DevServer extends EventEmitter<DevServerEvents> {
     this.printed = []
     this.cause = { first: '', last: '' }
     this.lastOutput = Date.now()
-    this.write(`\r\n${ESC}[2m$ ${command}${ESC}[0m\r\n`)
     this.update({
       status: 'starting',
       command,
@@ -210,11 +215,11 @@ export class DevServer extends EventEmitter<DevServerEvents> {
     } catch (error) {
       taken?.release()
       const message = error instanceof Error ? error.message : String(error)
-      this.write(`${ESC}[31mCouldn't start the dev server: ${message}${ESC}[0m\r\n`)
+      this.write(`${ESC}[31mCouldn’t start the dev server: ${message}${ESC}[0m\r\n`)
       this.update({
         status: 'exited',
         exitCode: null,
-        lastLine: `Couldn't start: ${message}`,
+        lastLine: `Couldn’t start: ${message}`,
         errorLine: message,
       })
       return
@@ -231,7 +236,7 @@ export class DevServer extends EventEmitter<DevServerEvents> {
       // Killed by a signal (a crash, the OOM killer) is a failure too: 128 + the signal, as a
       // shell reports it. node-pty says exit code 0 then.
       const exitCode = signal ? 128 + signal : code
-      this.write(`\r\n${ESC}[2m[process exited with code ${exitCode}]${ESC}[0m\r\n`)
+      this.write(this.stopping ? STOPPED : exitedLine(exitCode))
       this.update(
         this.stopping
           ? { status: 'idle', url: null, exitCode: null }
@@ -267,7 +272,7 @@ export class DevServer extends EventEmitter<DevServerEvents> {
     try {
       proc = this.spawn(command, cwd, env, run, true)
     } catch (error) {
-      this.print(`Couldn't run ${command}: ${error instanceof Error ? error.message : error}`)
+      this.print(`Couldn’t run ${command}: ${error instanceof Error ? error.message : error}`)
       return null
     }
     let timedOut = false
@@ -283,7 +288,8 @@ export class DevServer extends EventEmitter<DevServerEvents> {
         if (timer) clearTimeout(timer)
         if (run !== this.run) return resolve(null)
         this.proc = null
-        this.write(`\r\n${ESC}[2m[process exited with code ${exitCode}]${ESC}[0m\r\n`)
+        // Stopped for running too long, Gui says so in its own words (tab.ts).
+        if (!timedOut) this.write(this.stopping ? STOPPED : exitedLine(exitCode))
         if (timedOut) return resolve('timeout')
         if (!signal && !this.stopping && exitCode !== 0)
           this.update({ errorLine: this.causeLine() })
@@ -409,6 +415,9 @@ export class DevServer extends EventEmitter<DevServerEvents> {
   }
 
   private onData(chunk: string) {
+    // Asked to stop, what it prints on the way out is noise, often in red (bun's "script
+    // "dev" exited with code 143"): the log ends at STOPPED instead.
+    if (this.stopping) return
     this.write(chunk)
     const parts = (this.partial + chunk).split(/\r\n|\n|\r/)
     this.partial = (parts.pop() ?? '').slice(-8000)
@@ -631,6 +640,7 @@ export class DevServer extends EventEmitter<DevServerEvents> {
   }
 }
 
-async function anyLoopbackOpen(port: number) {
+/** Something on this computer listens at `port`, over IPv4 or IPv6. */
+export async function anyLoopbackOpen(port: number) {
   return (await portOpen('127.0.0.1', port)) || (await portOpen('::1', port))
 }

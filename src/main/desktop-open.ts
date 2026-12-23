@@ -85,11 +85,11 @@ export function xdgOpen(
       // What Chromium sets: a mailcap fallback must open its own terminal, there is no tty.
       extra: { MM_NOTTTY: '1' },
     })
-    child.once('error', (error) => reject(new Error(`Couldn't run xdg-open: ${error.message}`)))
+    child.once('error', (error) => reject(new Error(`Couldn’t run xdg-open: ${error.message}`)))
     if (wait) {
       child.once('exit', (code, signal) => {
         if (code === 0) resolve()
-        else reject(new Error(`xdg-open couldn't open it (${code ?? signal}).`))
+        else reject(new Error(`xdg-open couldn’t open it (${code ?? signal}).`))
       })
     } else {
       child.once('spawn', () => resolve())

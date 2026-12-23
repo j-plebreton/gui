@@ -315,13 +315,13 @@ export class Recordings {
               text.length > MAX_NARRATION_TEXT ? `${text.slice(0, MAX_NARRATION_TEXT - 1)}…` : text,
             captions: `gui-recording://${recordingProjectKey(this.root)}/${id}/captions.vtt`,
           }
-        } else narration = { status: 'failed', error: "Couldn't hear any speech." }
+        } else narration = { status: 'failed', error: 'Couldn’t hear any speech.' }
       } catch (error) {
         if (signal.aborted) return
         console.error('[gui] transcription failed', error)
         narration = {
           status: 'failed',
-          error: error instanceof Error ? error.message : "Couldn't transcribe the recording.",
+          error: error instanceof Error ? error.message : 'Couldn’t transcribe the recording.',
         }
       } finally {
         // Stopped or not, a kept clip records how it ended. A removed one is going as a

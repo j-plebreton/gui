@@ -2,7 +2,7 @@ import type { EditorState, Transaction } from 'prosemirror-state'
 import { create } from 'zustand'
 import { MAX_IMAGES } from '../../../shared/bounded'
 import { applyTurnUpdate, type ChatTurnUpdate } from '../../../shared/chat-transport'
-import { withoutMessageRefs } from '../../../shared/image-refs'
+import { withoutMessageRefs, wordlessPrompt } from '../../../shared/image-refs'
 import {
   type ChatFloat,
   type ChatMeta,
@@ -719,23 +719,34 @@ function onMeta(meta: ChatMeta) {
 }
 
 function onTurn(turn: Turn) {
-  const before = useChat.getState().turnsById[turn.id]
+  if (turn.status !== 'cancelled') {
+    applyTurn(turn)
+    return
+  }
+  // In order, as its own update is: a stop can come while the message still rises out of the
+  // box, before the turn is here and the box has emptied.
+  let stopped = false
+  applyInOrder(() => {
+    stopped = useChat.getState().turnsById[turn.id]?.status === 'running'
+  })
   applyTurn(turn)
-  if (before?.status === 'running' && turn.status === 'cancelled') restoreStopped(turn)
+  applyInOrder(() => {
+    if (stopped) restoreStopped(turn)
+  })
 }
 
 /**
  * A reply the user stopped: its message goes back in the box to edit and send again, unless
- * they've started another. A text edit's message is Gui's own words, so it stays put.
+ * they've started another. Gui's own words stay put: a text edit's message, or what images or
+ * a recording went with when the user wrote nothing.
  */
 function restoreStopped(turn: Turn) {
   if (!turn.stoppedByUser || turn.textEdit || turn.editedFile) return
   const { draft, attachments, recordings, followUp } = useChat.getState()
   if (draftHasWords(draft) || attachments.length > 0 || recordings.length > 0 || followUp) return
-  const text = withoutMessageRefs(turn.prompt, {
-    images: turn.attachments?.length ?? 0,
-    picks: turn.context.length,
-  })
+  const images = turn.attachments?.length ?? 0
+  if (turn.prompt === wordlessPrompt(images, turn.recordings?.length ?? 0)) return
+  const text = withoutMessageRefs(turn.prompt, { images, picks: turn.context.length })
   if (!text) return
   setDraft(text)
   focusComposer()

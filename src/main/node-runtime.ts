@@ -79,7 +79,7 @@ class NodeRuntime extends EventEmitter<{ change: [setup: NodeSetup] }> {
       this.set({
         status: 'failed',
         progress: null,
-        error: `Gui can't set up Node.js on ${THIS_COMPUTER}.`,
+        error: `Gui can’t set up Node.js on ${THIS_COMPUTER}.`,
       })
       return
     }
@@ -112,7 +112,7 @@ class NodeRuntime extends EventEmitter<{ change: [setup: NodeSetup] }> {
       )
       if (digest !== sha256) {
         throw new Error(
-          "The Node.js download didn't match its expected checksum, so Gui didn't install it.",
+          'The Node.js download didn’t match its expected checksum, so Gui didn’t install it.',
         )
       }
       this.set({ ...this.setup, progress: { received: 1, total: 1 } })
@@ -122,13 +122,13 @@ class NodeRuntime extends EventEmitter<{ change: [setup: NodeSetup] }> {
           tarPath(),
           [IS_WINDOWS ? '-xf' : '-xJf', archive, '-C', staging, '--strip-components', '1'],
           (error) =>
-            error ? reject(new Error(`Couldn't unpack Node.js: ${error.message}`)) : resolve(),
+            error ? reject(new Error(`Couldn’t unpack Node.js: ${error.message}`)) : resolve(),
         )
       })
       const bins = IS_WINDOWS ? ['node.exe', 'npm.cmd', 'npx.cmd'] : ['node', 'npm', 'npx']
       for (const bin of bins) {
         if (!(await isExecutable(join(staging, IS_WINDOWS ? '' : 'bin', bin)))) {
-          throw new Error(`The Node.js download doesn't contain ${bin}.`)
+          throw new Error(`The Node.js download doesn’t contain ${bin}.`)
         }
       }
       const target = join(root, NODE.version)

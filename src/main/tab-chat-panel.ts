@@ -239,6 +239,25 @@ export class ChatPanel {
     return this.chatShown || !!this.popout
   }
 
+  /**
+   * The chat is on its way somewhere: flying, sliding, turning between card and sidebar,
+   * changing form, or in the user's hands (dragged, resized). A picture of it now would soon
+   * be out of place (`ProjectTab.stillViews`).
+   */
+  get moving() {
+    return (
+      this.flight !== null ||
+      this.morphFlight !== null ||
+      this.heldAt !== null ||
+      this.dockSlide !== null ||
+      this.shape !== null ||
+      this.morphing !== null ||
+      this.collapsing !== null ||
+      this.resizing !== null ||
+      this.drag !== null
+    )
+  }
+
   private get chatShown() {
     return (
       !this.tab.state.remote &&

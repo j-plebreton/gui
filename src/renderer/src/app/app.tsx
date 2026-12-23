@@ -14,6 +14,7 @@ import { ComparisonSheet } from './comparison-sheet'
 import { Drawer } from './drawer'
 import { PreviewFind } from './find-bar'
 import { useLayoutMorphs, useLayoutSlide, useSidebarSlides } from './layout-morph'
+import { SheetStills } from './sheet-stills'
 import { ShortcutsSheet } from './shortcuts-sheet'
 import { TabStrip } from './tab-strip'
 import { focusAddressBar, PreviewAgentPill, Toolbar } from './toolbar'
@@ -100,6 +101,9 @@ export function App() {
           canvas's own content moving, not chrome, so it takes the layer below chrome's: the
           bars and the drawer slide over the snapshot as they would over the preview. */}
       <div ref={morphs} aria-hidden="true" className="pointer-events-none fixed inset-0 z-sticky" />
+      {/* The tab's views pictured under a sheet, where the views are: over everything else here,
+          as they are, and under the sheet's scrim. */}
+      <SheetStills />
       {!state ? (
         <div className="drag h-dvh bg-surface" />
       ) : (

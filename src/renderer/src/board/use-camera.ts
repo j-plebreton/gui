@@ -17,7 +17,15 @@ import {
 import { Spring } from '../../../shared/motion'
 import type { BoardFrame } from '../../../shared/types'
 import { onFrames, prefersReducedMotion } from '../lib/motion'
-import { actualSize, centreIn, clearArea, fitIn, shownShare, wheelBy, zoomAbout } from './camera'
+import {
+  actualSize,
+  centreIn,
+  clearArea,
+  fitAround,
+  shownShare,
+  wheelBy,
+  zoomAbout,
+} from './camera'
 import type { Area } from './gestures'
 import { chatCover, onBoardCommand, sendIntent } from './intents'
 import { ZOOM_STEP } from './keys'
@@ -189,23 +197,23 @@ export function useBoardCamera({
   // The latest of what the camera's listeners read, without subscribing them again each render.
   const latest = useRef({ frames, sections, camera, size })
   latest.current = { frames, sections, camera: live.current, size }
-  // Everything in sight, around the floating chat when it covers part of the board.
+  // Everything in sight, none of it under the floating chat when it covers part of the board.
   const fit = () => {
     const el = board.current
     if (!el) return
-    void clear(el, latest.current.size).then((area) => {
-      const { frames, sections } = latest.current
+    void chatOver(el).then((cover) => {
+      const { frames, sections, size } = latest.current
       const areas = sections.flatMap((section) => sectionBounds(section, frames) ?? [])
       const bounds = boardBounds([...frames, ...areas])
-      setCamera(fitIn(bounds && boardRectFrom(bounds), area))
+      setCamera(fitAround(bounds && boardRectFrom(bounds), size, cover))
     })
   }
-  /** `area` (the selection, around it) filling what the floating chat leaves clear. */
+  /** `area` (the selection, around it) as large as it shows clear of the floating chat. */
   const fitSelection = (area: Area) => {
     const el = board.current
     if (!el) return
-    void clear(el, latest.current.size).then((clearOf) =>
-      setCamera(fitIn(boardRectFrom(area), clearOf, true)),
+    void chatOver(el).then((cover) =>
+      setCamera(fitAround(boardRectFrom(area), latest.current.size, cover, true)),
     )
   }
   const zoomAt = (factor: number, at: BoardViewPoint) =>
@@ -356,13 +364,15 @@ export function useBoardCamera({
   }
 }
 
+/** Where the floating chat covers the board `el`, in the board's own pixels; null with none. */
+async function chatOver(el: HTMLElement) {
+  const cover = await chatCover()
+  if (!cover) return null
+  const box = el.getBoundingClientRect()
+  return boardViewRect(cover.x - box.left, cover.y - box.top, cover.width, cover.height)
+}
+
 /** What the floating chat leaves clear of the board `el`, in the board's own pixels. */
 async function clear(el: HTMLElement, size: { width: number; height: number }) {
-  const cover = await chatCover()
-  if (!cover) return clearArea(size, null)
-  const box = el.getBoundingClientRect()
-  return clearArea(
-    size,
-    boardViewRect(cover.x - box.left, cover.y - box.top, cover.width, cover.height),
-  )
+  return clearArea(size, await chatOver(el))
 }

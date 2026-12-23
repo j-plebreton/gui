@@ -348,11 +348,11 @@ test('the model picker searches the models, sets the model and effort, and new s
   // The chat has started: another agent's model would start a new one, and it says so.
   await expect(dialog.getByText('A model from another agent starts a new chat.')).toBeVisible()
   await session.shot('model-picker-recent')
-  // The agent's tab lists its models, and says how many.
+  // The agent's tab lists its models under its name.
   await tab('Models').click()
   await expect(tab('Models')).toHaveAttribute('aria-selected', 'true')
   await expect(tab('Recent')).toHaveAttribute('aria-selected', 'false')
-  await expect(dialog.getByText('41 models')).toBeVisible()
+  await expect(dialog.getByText('Models', { exact: true })).toBeVisible()
   await expect(provider).toHaveCount(0)
   await expect(button).toHaveAttribute('aria-expanded', 'true')
   await expect(search).toBeFocused()
@@ -546,7 +546,7 @@ test('the model picker searches the models, sets the model and effort, and new s
     expect.objectContaining({
       kind: 'notice',
       tone: 'info',
-      text: "Couldn't switch the effort to Max, so this message uses High.",
+      text: 'Couldn’t switch the effort to Max, so this message uses High.',
     }),
   )
   expect(third.meta.models?.effort?.value).toBe('high')
@@ -647,7 +647,6 @@ test('an agent with providers: the picker switches provider, lists its models, a
   await expect(choice('Codex')).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await expect(options).toHaveText(['GPT-5 Codex', 'GPT-5'])
-  await expect(dialog.getByText('2 models')).toBeVisible()
   await modelsAre(session, 'gpt-5-codex', 'medium')
   await session.shot('model-picker-provider')
   await options.filter({ hasText: /^GPT-5$/ }).click()
@@ -786,7 +785,7 @@ test('an empty chat takes another agent’s model from the picker, which leaves 
   expect(names[0]).toBe('Recent')
   expect(names.indexOf('Other')).toBeGreaterThan(names.indexOf('Models'))
   await expect(picker.tab('Other')).toHaveAttribute('title', 'Other')
-  await expect(picker.dialog.getByRole('button', { name: 'Agent Settings…' })).toBeVisible()
+  await expect(picker.dialog.getByRole('button', { name: 'Agent settings' })).toBeVisible()
 
   // ←/→ go along the tabs, each shown as it's reached.
   await picker.tab('Models').focus()
@@ -802,7 +801,6 @@ test('an empty chat takes another agent’s model from the picker, which leaves 
   await picker.tab('Other').click()
   await expect(picker.search).toBeFocused()
   await expect(picker.options).toHaveText(['Swift', 'Sage', 'Atlas'])
-  await expect(picker.dialog.getByText('3 models')).toBeVisible()
   await expect(picker.effort).toHaveCount(0)
   await expect(
     picker.dialog.getByText('A model from another agent starts a new chat.'),
@@ -843,8 +841,8 @@ test('an empty chat takes another agent’s model from the picker, which leaves 
   await expect(picker.options.first()).toContainText('Other')
   await expect(picker.options.first()).toHaveAttribute('aria-selected', 'true')
 
-  // This chat only: the default agent is still Settings' own, and Agent Settings… opens there.
-  await picker.dialog.getByRole('button', { name: 'Agent Settings…' }).click()
+  // This chat only: the default agent is still Settings' own, and Agent settings opens there.
+  await picker.dialog.getByRole('button', { name: 'Agent settings' }).click()
   await expect(picker.dialog).toHaveCount(0)
   const settings = await settingsPage(session)
   await expect(settings.getByRole('heading', { level: 1, name: 'Agents' })).toBeVisible()
@@ -917,9 +915,9 @@ test('a started chat: another agent’s model starts a new chat, and while it wo
   expect((await snapshot()).meta.agentId).toBe(AGENT)
   expect((await snapshot()).meta.status).toBe('working')
 
-  // Stop and Switch: the turn stops, this chat is archived, and Other starts on Sage.
+  // Stop and switch: the turn stops, this chat is archived, and Other starts on Sage.
   await found('Other').click()
-  await question.getByRole('button', { name: 'Stop and Switch' }).click()
+  await question.getByRole('button', { name: 'Stop and switch' }).click()
   await expect(picker.dialog).toHaveCount(0)
   await agentIs(session, OTHER)
   await waitFor(async () => {
@@ -998,7 +996,7 @@ test('New chat while a reply runs asks first, as the picker does; with none it s
 
   // Yes: the turn stops and the chat is archived, as New chat always did.
   await newChat.click()
-  await question.getByRole('button', { name: 'Stop and Start New Chat' }).click()
+  await question.getByRole('button', { name: 'Stop and start new chat' }).click()
   await expect(question).toHaveCount(0)
   await waitFor(async () => {
     const { turns, meta } = await snapshot()

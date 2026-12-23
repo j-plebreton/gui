@@ -1510,7 +1510,6 @@ function AddressBar({ state }: { state: WindowState }) {
           onKeyDown={(event) => {
             if (event.key === 'Escape') event.currentTarget.blur()
           }}
-          filled
           trailing={
             <span className="flex shrink-0 items-center gap-1 pr-1 pl-1.5">
               {preview.agent && draft === null && <PreviewAgentPill agent={preview.agent} />}

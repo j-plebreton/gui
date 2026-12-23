@@ -6,6 +6,7 @@ One word per concept, in every user-facing string. Code names can differ (`board
 
 - **Capitalization.** Native menus, menu-bar items, context menus (`Menu.buildFromTemplate`) and native dialog buttons use macOS Title Case: "Move Tab to New Window", "New Chat", "Restart to Update". Everything else in the app UI uses sentence case: "Close tab", "Get latest", "Archived chats". When app UI names a menu command (the Keyboard Shortcuts list, "Settings → Agents"), it keeps the menu's casing.
 - **"…" means "asks for more first".** Use the single `…` character, only on items that open a dialog, sheet or picker before acting.
+- **Curly quotes in words people read.** ’ “ ” in the app's own text, menus and messages. Commands, code and what only agents read keep the straight ones.
 - **Name what the user sees.** Say "your app", "the preview", "this chat", not the mechanism behind it (process, session, PATH, ACP).
 - **Plain words over git and dev jargon.** Gui leaves Git to the agent and the terminal; where it does name Git things (the toolbar's branch, Clone…), it uses the words below, which users also see on GitHub.
 - **A label says what happens.** Use "Show chat" or "Hide chat", never "Toggle chat". A status word describes the current state, and a button names the next action.
@@ -29,7 +30,7 @@ One word per concept, in every user-facing string. Code names can differ (`board
 | Design mode | Select element, selection mode, picking (as the mode's name) | toolbar tooltip, View menu ("Design Mode"), chat bubble ("Exits design mode"), empty chat, agent prompt | The ⌘D mode. Inside it the user selects elements and areas. Code names (`selectElement`, `selecting`) stay |
 | select | pick, picked | composer and message lists ("Selected", "2 selected") | Code names (`Picked`, `pick/`) stay |
 | Show as sidebar / Show as floating panel | Float panel, Dock | chat header (`chat-panel.tsx`) | Menu: "Chat as Sidebar". Settings: "Chat position" (Floating, Left, Right) |
-| Clone… | Clone by URL, Open from GitHub | start screen, File and project menus (⇧⌘O) | One form: connected GitHub repositories above the address field, or Connect GitHub |
+| Clone… | Clone by URL, Open from GitHub | start screen, File and project menus (⇧⌘O) | One form: the address field, then the connected GitHub repositories under it, or Connect GitHub |
 | Undo / Undo to here | — | message result (`turn-view.tsx`) | "Undo to here" on an older message undoes the later ones too, and asks first: "Undo this and 2 later messages? You can redo." ⌘Z acts on the agent's change only while the chat is showing |
 | Stop / Stopped | Cancel, Cancelled (as a status) | composer, turn view (`turn-view.tsx`), dev server (`server-status.ts`) | A question the user's stop interrupted reads "Stopped". One that timed out reads "Expired" |
 | Restart | Start again | dev server, terminal (`canvas.tsx`, `drawer.tsx`) | Use "Start" if it never ran. **Try again** is for a one-off step that failed (install, sign-in, load) |
@@ -39,12 +40,12 @@ One word per concept, in every user-facing string. Code names can differ (`board
 | message | turn | Undo's tooltip (`turn-view.tsx`), Settings clear dialog (`settings.ts`) | "Restore files to how they were before this message". "You can no longer undo changes from past chats." |
 | undo history | checkpoint, snapshot, version | Settings → Storage (`storage-section.tsx`, `settings.ts`) | Settings reads "Undo history · Saved states that power Undo" and asks "Clear undo history?". Getting files back is Undo and Redo on a message, nothing else |
 | Ready | Installed (as a status) | agent status on start screen and Settings (`agent-status.tsx`) | An agent Gui found but hasn't checked yet reads **Not checked**, with a **Check now** button |
-| Not installed | not on your PATH | Settings, Agent menu sublabel | Button: "Install {name}". Hint: "Gui can't find the `x` command on this Mac." |
+| Not installed | not on your PATH | start screen, Settings, Agent menu sublabel | Button: "Install {name}" (in Settings' list it reads "Install", with the name as its accessible name). Hint on the start screen: "Gui can't find the `x` command on this Mac." |
 | Turn on / Off | Enable, Enabled | agent card (`agent-card.tsx`), Settings agent switch (`agent-row.tsx`) | Status "Off". The switch's label is the agent's name |
 | Unavailable | error, failed | agent status | Button: "Try again" |
 | Sign in | Log in, Login | everywhere | Already consistent |
-| custom agent | ACP agent | Settings → Agents (`agents-section.tsx`) | "Supports agents using the Agent Client Protocol." Spell out the name once and don't use the acronym |
-| Install {agent} for Gui | Install Gui's copy | Settings → Agents, when the user's own agent is a version Gui can't use | Theirs stays as it is |
+| custom agent | ACP agent | Settings → Agents (`agents-section.tsx`) | "For agents that use the Agent Client Protocol." Spell out the name once and don't use the acronym |
+| Install {agent} for Gui | Install Gui's copy | Settings → Agents, when the user's own agent is a version Gui can't use | Theirs stays as it is. In the list it reads "Install for Gui", with the agent's name in its accessible name |
 | this Mac | this computer | everywhere | "The projects stay on this Mac." |
 | the Gui team | WIP | crash reports (`account-section.tsx`) | "…sends the error and the Gui and macOS versions to the Gui team." |
 

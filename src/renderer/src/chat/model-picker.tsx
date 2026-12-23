@@ -27,6 +27,7 @@ import { motionMs, usePresence } from '../lib/motion'
 import {
   GroupLabel,
   MenuRow,
+  POPOVER_LIST,
   Popover,
   PopoverNote,
   type PopoverPlacement,
@@ -293,7 +294,7 @@ function stateText(choice: AgentChoice, hasModels: boolean) {
 
 /**
  * What the chat runs on, in one place. A strip of tabs across the top: Recent (the models used
- * last, from any agent), then each agent, then Agent Settings…. An agent's tab lists its
+ * last, from any agent), then each agent, then Agent settings. An agent's tab lists its
  * models under their provider; the chat's own agent also has its Provider row (fx) and effort
  * levels. Typing searches every agent's models at once. A model of the chat's agent applies on
  * pick; another agent's takes this chat while nothing has been said in it, and starts a new
@@ -596,9 +597,10 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
         title={[entry.name, other ? entry.agentName : null, note === 'New chat' ? note : null]
           .filter(Boolean)
           .join(' · ')}
-        highlighted={index === activeIndex}
+        // The keyboard's row is highlighted; any other takes the same look under the pointer,
+        // which leaves the keyboard's where it is.
+        highlighted={index === activeIndex || undefined}
         selected={selected}
-        className="hover:bg-accent-soft hover:text-accent-text hover:**:text-accent-text"
         onClick={() => pick(row)}
       >
         {note !== null || shownTab === null ? (
@@ -633,10 +635,10 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
           selectTab(value)
           searchField.current?.focus()
         }}
+        // The one shown takes the selected fill, as a segment does; no color.
         className={cn(
-          'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted outline-none hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-muted',
-          on &&
-            'text-fg after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent',
+          'flex h-7 w-7 shrink-0 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-muted',
+          on ? 'bg-selected text-fg' : 'text-muted hover:bg-hover',
         )}
       >
         {choice ? (
@@ -653,7 +655,6 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
       id={questionId}
       meta={meta}
       next={{ agentName: nameOf(asking.agentId), modelName: asking.modelName }}
-      to={<AgentIcon agentId={asking.agentId} small />}
       cancel={cancel}
       onCancel={closeQuestion}
       onConfirm={() => stopAndSwitch(asking)}
@@ -665,7 +666,7 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
     const text = stateText(choice, false)
     const checking = choice.status === 'unknown' || choice.status === 'checking'
     return (
-      <div className="flex shrink-0 flex-col items-start gap-2 pb-2">
+      <div className="flex shrink-0 flex-col items-start gap-2 pb-1.5">
         {text &&
           (checking ? (
             <PopoverNote loading>{text}</PopoverNote>
@@ -673,14 +674,15 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
             <PopoverNote>{text}</PopoverNote>
           ))}
         {choice.id !== agentId && (
+          // 6px in like the rows, so its label starts on the note's 14px.
           <Button
             size="sm"
-            className="mx-3"
+            className="mx-1.5"
             onClick={() =>
               switchTo({ agentId: choice.id, model: null, modelName: null, provider: null })
             }
           >
-            {started ? `New Chat with ${choice.name}` : `Use ${choice.name}`}
+            {started ? `New chat with ${choice.name}` : `Use ${choice.name}`}
           </Button>
         )}
       </div>
@@ -700,7 +702,8 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
       onBlur={onBlur}
       placement={placement}
     >
-      <div className="flex shrink-0 items-center gap-0.5 px-1.5 pt-1">
+      {/* The tabs 6px in, as the rows are; no line under them. */}
+      <div className="flex shrink-0 items-center gap-0.5 px-1.5 pt-1.5">
         <div
           ref={strip}
           role="tablist"
@@ -711,7 +714,7 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
           {tabs.map(tabButton)}
         </div>
         <IconButton
-          label="Agent Settings…"
+          label="Agent settings"
           icon={Settings}
           className="h-7 w-7"
           onClick={() => {
@@ -720,45 +723,35 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
           }}
         />
       </div>
-      <div className="mt-1 border-t-hairline border-line">
-        <PopoverSearch
-          ref={searchField}
-          role="combobox"
-          aria-label="Search all models"
-          aria-controls={listId}
-          aria-expanded
-          aria-autocomplete="list"
-          aria-activedescendant={activeId}
-          placeholder="Search all models…"
-          value={query}
-          onChange={(event) => onSearch(event.target.value)}
-          onKeyDown={onListKeyDown}
-        />
-      </div>
+      <PopoverSearch
+        ref={searchField}
+        role="combobox"
+        aria-label="Search all models"
+        aria-controls={listId}
+        aria-expanded
+        aria-autocomplete="list"
+        aria-activedescendant={activeId}
+        placeholder="Search all models…"
+        value={query}
+        onChange={(event) => onSearch(event.target.value)}
+        onKeyDown={onListKeyDown}
+      />
       {question}
       {!asking && showHint && (
-        <p className="shrink-0 px-3 pt-2 pb-0.5 text-caption text-pretty text-subtle">
+        <p className="shrink-0 px-3.5 pt-2 pb-0.5 text-caption text-pretty text-subtle">
           A model from another agent starts a new chat.
         </p>
       )}
+      {/* Where a search's group label would be, on the same 14px. */}
       {!asking && !searching && tabChoice && (
-        <div className="flex shrink-0 items-baseline justify-between gap-2 px-3 pt-1.5 text-small font-medium">
-          <span className="min-w-0 truncate">{tabChoice.name}</span>
-          {tabList && (
-            <span className="shrink-0 font-normal text-subtle">
-              {tabList.model.options.length === 1
-                ? '1 model'
-                : `${tabList.model.options.length} models`}
-            </span>
-          )}
-        </div>
+        <GroupLabel className="shrink-0 truncate px-3.5 pt-3">{tabChoice.name}</GroupLabel>
       )}
       {showProvider && (
         <div
           aria-busy={switching !== null || undefined}
-          className="flex shrink-0 flex-col gap-1.5 p-2"
+          className="flex shrink-0 flex-col gap-1.5 px-1.5 pt-2 pb-1.5"
         >
-          <GroupLabel id={providerId} className="px-1">
+          <GroupLabel id={providerId} className="px-2">
             Provider
           </GroupLabel>
           <SettingChoices
@@ -772,7 +765,7 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
             onChange={pickProvider}
           />
           {refusal && (
-            <p role="alert" className="px-1 text-caption text-pretty text-danger">
+            <p role="alert" className="px-2 text-caption text-pretty text-danger">
               {refusal}
             </p>
           )}
@@ -785,10 +778,8 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
         aria-label="Models"
         tabIndex={-1}
         hidden={!!asking}
-        className={cn(
-          'min-h-0 overflow-y-auto scroll-stable overscroll-contain outline-none',
-          rows.length > 0 && 'p-1',
-        )}
+        // Its group labels stick to the top, so only the bottom edge fades.
+        className={cn(POPOVER_LIST, 'scroll-fade-bottom outline-none', rows.length === 0 && 'p-0')}
       >
         {shown.map((section, number) =>
           section.label === null ? (
@@ -805,9 +796,9 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
                 as="div"
                 id={`${id}-group-${number}`}
                 // Pinned while its rows scroll under it (flush with the list's top, past its
-                // p-1), so a long provider's models still say whose they are.
+                // 6px inset), so a long provider's models still say whose they are.
                 className={cn(
-                  'sticky -top-1 z-sticky truncate bg-overlay px-2 pt-1.5 pb-1',
+                  'sticky -top-1.5 z-sticky truncate bg-overlay px-2 pt-1.5 pb-1',
                   section.agentId && 'flex items-center gap-1.5',
                 )}
               >
@@ -830,8 +821,9 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
         <PopoverNote>No recent models</PopoverNote>
       )}
       {showEffort && (
-        <div className="flex shrink-0 flex-col gap-1.5 border-t-hairline border-line p-2">
-          <GroupLabel id={effortId} className="px-1">
+        // Set off from the list by space alone; its choices 6px in, as the rows are.
+        <div className="flex shrink-0 flex-col gap-1.5 px-1.5 pt-1.5 pb-1.5">
+          <GroupLabel id={effortId} className="px-2">
             Effort
           </GroupLabel>
           <SettingChoices

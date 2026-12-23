@@ -187,7 +187,8 @@ test('the composer downscales, previews and sends attached images', async ({ lau
   // Sent attachments leave the composer and show in the transcript instead.
   await expect(chat.getByRole('button', { name: 'Remove big-red.png' })).toHaveCount(0)
   await expect(chat.getByRole('img', { name: 'big-red.png' })).toBeVisible()
-  await expect(chat.getByRole('textbox')).toHaveText('')
+  // Stopped, so its words are back in the box to edit and send again, without the image.
+  await expect(chat.getByRole('textbox')).toHaveText('Make the counter look like this.')
 })
 
 test('images dropped anywhere on the chat sit in the message by name', async ({ launch }) => {
@@ -243,7 +244,9 @@ test('images dropped anywhere on the chat sit in the message by name', async ({ 
   const message = chat.locator(`[data-user-message="${turn.id}"]`)
   await expect(message).toHaveText('Compare blue.png')
   await expect(message.locator('[data-image-ref]')).toHaveAttribute('title', 'blue.png')
-  await expect(field).toHaveText('')
+  // Stopped, so its words are back in the box, without the images or their names.
+  await expect(field).toHaveText('Compare')
+  await expect(chips).toHaveCount(0)
 })
 
 test('a message of images alone sends them with the default prompt', async ({ launch }) => {
@@ -266,6 +269,7 @@ test('a message of images alone sends them with the default prompt', async ({ la
   await chat.getByRole('button', { name: 'Send' }).click()
   const { turn } = await cancelWhileStarting(session, 0)
   expect(turn.prompt).toBe('Use the attached image as a reference.')
+  // Stopped too, but those are Gui's words: they don't go in the box.
   await expect(field).toHaveText('')
 })
 
@@ -441,7 +445,7 @@ test.describe('agent sees images', () => {
     expect(turn.error, 'the agent reported an error').toBeNull()
     expect(turn.status).toBe('done')
     const notices = turn.items.flatMap((item) => (item.kind === 'notice' ? [item.text] : []))
-    expect(notices.join('\n')).not.toContain("can't see images")
+    expect(notices.join('\n')).not.toContain('can’t see images')
     const answer = turn.items.flatMap((item) => (item.kind === 'text' ? [item.text] : [])).join('')
     expect(answer).toMatch(/\bred\b/i)
     expect(gitStatus(root)).toBe('')

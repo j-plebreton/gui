@@ -200,7 +200,7 @@ export function navigationTarget(
   try {
     url = new URL(trimmed, appOrigin ?? undefined)
   } catch {
-    throw new Error(`${trimmed} isn't an address`)
+    throw new Error(`${trimmed} isn’t an address`)
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:')
     throw new Error('Only http and https addresses can be opened.')

@@ -27,7 +27,8 @@ export interface TabHost {
   readonly focusMode: boolean
   /**
    * A sheet of the chrome's (the shortcuts, a change's before and after) is over the window,
-   * open or still fading out, where the tab's views would hide it.
+   * open or still fading out, where the tab's views would hide it. Not while one waits on the
+   * views' pictures (sheet-stills.ts): they stay on screen for those.
    */
   readonly sheetShown: boolean
   setFocusMode(on: boolean): void

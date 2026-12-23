@@ -483,7 +483,7 @@ function tabToOpenIn(target: ProjectWindow | undefined, into?: ProjectTab) {
 function openSafely(target: ProjectWindow | undefined, root: string, into?: ProjectTab) {
   openProjectIn(target, root, into).catch((error: unknown) => {
     dialog.showErrorBox(
-      "Couldn't open project",
+      'Couldn’t open project',
       error instanceof Error ? error.message : String(error),
     )
   })
@@ -574,7 +574,7 @@ async function openCanvasAt(target: ProjectWindow | undefined, root: string, int
     await tab.openBoard(root)
   } catch (error) {
     dialog.showErrorBox(
-      "Couldn't open the canvas",
+      'Couldn’t open the canvas',
       error instanceof Error ? error.message : String(error),
     )
   } finally {
@@ -588,7 +588,7 @@ async function canvasGone(target: ProjectWindow | undefined, id: string, root: s
   const options = {
     type: 'warning' as const,
     message: 'This canvas moved or was deleted',
-    detail: `There's no canvas at ${root} now. If you moved it, open it where it is with File › Open.`,
+    detail: `There’s no canvas at ${root} now. If you moved it, open it where it is with File › Open.`,
     buttons: ['Remove from Recents', 'Keep'],
     defaultId: 0,
     cancelId: 1,
@@ -635,7 +635,7 @@ async function newBoard(target: ProjectWindow | undefined) {
     await openCanvasAt(target, root)
   } catch (error) {
     dialog.showErrorBox(
-      "Couldn't make a canvas",
+      'Couldn’t make a canvas',
       error instanceof Error ? error.message : String(error),
     )
   }
@@ -658,7 +658,7 @@ async function promoteFrame(win: ProjectWindow, tab: ProjectTab, id: string) {
     openSafely(win, await createProjectFromFrame(name, folder, html, join(board.root, 'assets')))
   } catch (error) {
     dialog.showErrorBox(
-      "Couldn't make the project",
+      'Couldn’t make the project',
       error instanceof Error ? error.message : String(error),
     )
   }
@@ -1890,6 +1890,14 @@ function lockDownSessions() {
       callback({ requestHeaders })
     },
   )
+  // A script a page asked for just as its server went away: the page won't draw without it.
+  session
+    .fromPartition(PREVIEW_PARTITION)
+    .webRequest.onErrorOccurred({ urls: ['<all_urls>'], types: ['script'] }, (details) => {
+      const { webContentsId, url, error } = details
+      if (webContentsId === undefined) return
+      for (const tab of allTabs()) tab.scriptFailed(webContentsId, url, error.replace('net::', ''))
+    })
   lockPreviewPartition(REMOTE_PREVIEW_PARTITION, isApprovedRemoteOriginUrl, true)
   // Only an explicitly started preview recording may request display media from Gui's UI.
   // A narrated one may also open the microphone, once, and never a camera.
@@ -2179,7 +2187,7 @@ async function reopenClosedTab() {
 
 /**
  * The Agent menu's agents: none checked, since the menu acts on whichever tab is active. One
- * becomes the default, as Settings → Agents' Use does, and the active chat's agent too while
+ * becomes the default, as Settings → Agents' menu does, and the active chat's agent too while
  * nothing has been said in it; a chat that's started keeps its agent (and its turn running).
  */
 function agentItems() {

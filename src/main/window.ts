@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { BrowserWindow, shell, type WebContents } from 'electron'
+import { BrowserWindow, nativeTheme, shell, type WebContents } from 'electron'
 import { type FindAction, type FindCommand, type FindContext, findArea } from '../shared/find'
 import { Events, type StartForm } from '../shared/ipc'
 import {
@@ -23,9 +23,11 @@ import type {
 } from '../shared/types'
 import { type ClosedTab, ClosedTabs, reopenIndex } from './closed-tabs'
 import { windowChrome } from './os'
+import { onScreen } from './page-capture'
 import { popupMenu } from './popup-menu'
 import { getPrefs, setPrefs } from './prefs'
 import { guardAppContents, loadRenderer, PRELOAD } from './renderer'
+import { SheetStills } from './sheet-stills'
 import { ProjectTab, type TabHost } from './tab'
 import { followSurface, surfaceColor } from './theme'
 import { hideWindowTooltip } from './tooltip'
@@ -45,7 +47,7 @@ let lastFocused: ProjectWindow | null = null
 /**
  * How long a sheet over the window (the shortcuts, a change's before and after) takes to fade
  * out (lib/dialog.tsx closes in --motion-pop, with or without reduced motion, in styles.css).
- * The tab's views wait it out.
+ * The tab's views wait it out, under their pictures (sheet-stills.ts).
  */
 const SHEET_EXIT_MS = 160
 
@@ -128,6 +130,20 @@ export class ProjectWindow implements TabHost {
   private comparisons = 0
   /** A sheet has closed and is still fading out, with the tab's views kept hidden till then. */
   private sheetLeaving: NodeJS.Timeout | null = null
+  /**
+   * A sheet is open over the tab's views, or still fading out: they're hidden, and pictured
+   * under it when they could be (`stills`).
+   */
+  private covered = false
+  /**
+   * A sheet asked for waits on the pictures of the tab's views (`pictureViews`): it opens, and
+   * the views hide, once they're drawn under where it will be. Till then the chrome isn't told.
+   */
+  private picturing = false
+  /** The tab's views pictured under a sheet, in the chrome, while they're hidden */
+  private readonly stills: SheetStills
+  /** The appearance changed: pictures under a sheet no longer match the views */
+  private readonly themeChanged = () => this.stills.drop(true)
   /** Tabs closed in this window, for File → Reopen Closed Tab */
   private closed = new ClosedTabs()
   private disposed = false
@@ -150,6 +166,8 @@ export class ProjectWindow implements TabHost {
     })
     followSurface(this.win)
     guardAppContents(this.win.webContents)
+    this.stills = new SheetStills(this.win.webContents)
+    nativeTheme.on('updated', this.themeChanged)
     this.win.on('resize', () => this.active.layout())
     // Full screen hides the traffic lights; the chrome takes back the room it kept for them.
     // Full screen hides the traffic lights: the chrome and the sidebar's header take back
@@ -231,12 +249,13 @@ export class ProjectWindow implements TabHost {
     return this.focus
   }
 
+  /** Asked for, if still waiting on its pictures: ⌘/ again closes it. */
   get shortcutsOpen() {
     return this.sheet === 'shortcuts'
   }
 
   get sheetShown() {
-    return this.sheet !== null || this.comparison !== null || this.sheetLeaving !== null
+    return this.covered
   }
 
   isActive(tab: ProjectTab) {
@@ -250,14 +269,15 @@ export class ProjectWindow implements TabHost {
       tabs: this.tabInfos(),
       activeTab: this.active.id,
       focusMode: this.focus,
-      shortcutsOpen: this.sheet === 'shortcuts',
-      comparison: this.comparison,
+      // A sheet waiting on its pictures isn't open yet.
+      shortcutsOpen: this.sheet === 'shortcuts' && !this.picturing,
+      comparison: this.picturing ? null : this.comparison,
       trafficLights: IS_MAC && !this.win.isFullScreen(),
       windowControls: IS_LINUX && !this.win.isFullScreen(),
       maximized: this.win.isMaximized(),
       drawerHeight: getPrefs().drawerHeight,
       viewportPresets: getPrefs().viewportPresets,
-      viewportSheetOpen: this.sheet === 'viewport',
+      viewportSheetOpen: this.sheet === 'viewport' && !this.picturing,
     }
   }
 
@@ -305,7 +325,8 @@ export class ProjectWindow implements TabHost {
 
   /**
    * ⌘/: the chrome's Keyboard Shortcuts sheet, over the window. The preview and the chat are
-   * views on top of the chrome, so they're hidden while it's open; it has the keyboard.
+   * views on top of the chrome, so they're hidden while it's open, pictured under it; it has
+   * the keyboard.
    */
   setShortcutsOpen(open: boolean) {
     this.setSheet('shortcuts', open)
@@ -347,27 +368,69 @@ export class ProjectWindow implements TabHost {
   }
 
   /**
-   * A sheet opened or closed over the window. While one shows, the tab's views are hidden;
-   * they come back once it has faded out, rather than over it as it goes (then `closed`).
+   * A sheet opened or closed over the window. While one shows, the tab's views are hidden,
+   * pictured under it (`pictureViews`); they come back once it has faded out, rather than
+   * over it as it goes (then `closed`), and their pictures go once they've drawn again.
    */
   private sheetChanged(open: boolean, closed?: () => void) {
     hideWindowTooltip(this.win)
-    this.sendState()
     if (open) {
-      // Opened again while it fades out: the views are still hidden.
-      if (this.sheetLeaving) clearTimeout(this.sheetLeaving)
-      this.sheetLeaving = null
-      this.active.layout()
-      this.win.webContents.focus()
+      // Still waiting on the pictures: the sheet asked for by then is the one that opens.
+      if (this.picturing) return
+      if (!this.covered && this.pictureViews()) return
+      this.coverViews()
       return
     }
+    // Closed again before it opened (⌘/ twice): the views never left.
+    if (this.picturing) {
+      this.picturing = false
+      this.stills.drop(false)
+      closed?.()
+      return
+    }
+    this.sendState()
     if (this.sheetLeaving) clearTimeout(this.sheetLeaving)
     this.sheetLeaving = setTimeout(() => {
       this.sheetLeaving = null
       if (this.disposed) return
+      this.covered = false
       this.active.layout()
       closed?.()
+      void this.stills.dropUnder()
     }, SHEET_EXIT_MS)
+  }
+
+  /**
+   * Pictures the tab's views for a sheet about to open, which opens once the pictures are
+   * drawn where the views are, or without them if they aren't in time (as it would with none).
+   * False, and it opens now, on a screen without views (start, setup), with one on its way
+   * somewhere, or in a window out of sight: one hidden, minimized or covered doesn't wait.
+   */
+  private pictureViews() {
+    const { win } = this
+    if (!win.isVisible() || win.isMinimized() || !onScreen(win.webContents)) return false
+    const views = this.active.stillViews()
+    if (!views.length) return false
+    this.picturing = true
+    // Drawn or not (another tab showed meanwhile, which let them go), the sheet opens now.
+    void this.stills.show(views).then(() => {
+      // Closed again meanwhile (`sheetChanged`), or the window with it.
+      if (!this.picturing || this.disposed) return
+      this.picturing = false
+      this.coverViews()
+    })
+    return true
+  }
+
+  /** The sheet shows: the views hide (over their pictures, if any) and it has the keyboard. */
+  private coverViews() {
+    this.sendState()
+    // Opened again while it fades out: the views are still hidden.
+    if (this.sheetLeaving) clearTimeout(this.sheetLeaving)
+    this.sheetLeaving = null
+    this.covered = true
+    this.active.layout()
+    this.win.webContents.focus()
   }
 
   // Shortcuts for the chrome's own controls (UiCommand)
@@ -484,8 +547,10 @@ export class ProjectWindow implements TabHost {
     if (!this.list.includes(tab)) return
     if (tab !== this.active) {
       hideWindowTooltip(this.win)
-      // The before and after are the leaving tab's chat's.
+      // The before and after are the leaving tab's chat's, and under a sheet that stays,
+      // the pictures are of its views.
       this.closeComparison(false)
+      this.stills.drop(true)
       const previous = this.active
       this.active = tab
       previous.deactivate()
@@ -687,6 +752,8 @@ export class ProjectWindow implements TabHost {
     if (this.disposed) return
     this.disposed = true
     if (this.sheetLeaving) clearTimeout(this.sheetLeaving)
+    nativeTheme.off('updated', this.themeChanged)
+    this.stills.drop(false)
     windows.delete(this)
     for (const tab of this.list) tab.dispose()
   }

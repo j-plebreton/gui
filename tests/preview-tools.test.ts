@@ -68,6 +68,8 @@ function page(options: {
   dpr?: number
   /** Whether the page draws the frames a copy waits for */
   draws?: boolean
+  /** Why the page isn't there once a load is over (`PreviewToolsDeps.loaded`) */
+  loaded?: () => Promise<string | null>
 }) {
   const sent: { method: string; params?: Record<string, unknown> }[] = []
   let withoutHighlightCalls = 0
@@ -212,6 +214,10 @@ function page(options: {
       },
     },
     website: { shown: () => null, takeClosedNote: () => null, close: () => undefined },
+    devOrigin: () => 'http://localhost:5173',
+    navigate: async () => undefined,
+    currentUrl: () => options.url ?? 'http://localhost:5173/',
+    loaded: options.loaded ?? (async () => null),
   } as unknown as Deps
   return {
     tools: new PreviewTools(deps),
@@ -379,6 +385,15 @@ test("reload says when the page hasn't finished loading", async () => {
   stillLoading(true)
   const reloaded = await tools.reload()
   expect(reloaded).toEqual({ url: 'http://localhost:5173/', loading: true })
+})
+
+test("reload and navigate say when the page didn't load, once the preview is done waiting", async () => {
+  const failure = "Nothing is answering at localhost:5173 yet, so the page isn't loaded."
+  const { tools } = page({ loaded: async () => failure })
+  await expect(tools.reload()).rejects.toThrow(failure)
+  await expect(tools.navigate('/')).rejects.toThrow(failure)
+  const { tools: shown } = page({})
+  expect(await shown.reload()).toEqual({ url: 'http://localhost:5173/', loading: false })
 })
 
 describe('screenshots fit what the agent takes in', () => {

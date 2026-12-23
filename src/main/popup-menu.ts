@@ -144,6 +144,7 @@ export function menuIconFor({
   if (lower === 'laptop' || lower.startsWith('laptop ')) return 'laptop'
   if (lower === 'tablet' || lower.startsWith('tablet ')) return 'tablet'
   if (lower === 'mobile' || lower.startsWith('mobile ')) return 'mobile'
+  if (lower === 'iphone' || lower === 'android') return 'mobile'
   if (lower.startsWith('custom size')) return 'crop'
 
   // Recent projects carry their path as sublabel
@@ -567,31 +568,37 @@ const ICON_PATHS: Record<MenuIconName, readonly string[]> = {
   'zoom-out': ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4-4', 'M8 11h6'],
 }
 
+/** How far a panel's rows sit in from its border, as in Gui's own popovers (POPOVER_LIST). */
+const ROW_INSET = 6
+
 /**
- * The custom popup menu's own sandboxed document on Linux: drawn with Gui's exact popover tokens
- * for light and dark appearances, supports nested submenus with a clean edge gap and hover bridge,
- * checkmarks, monochrome icons, crisp separators, right-aligned shortcuts, edge clamping, and
- * full keyboard navigation. All text is inserted via `.textContent` only.
+ * The custom popup menu's own sandboxed document on Linux, a page of its own with Gui's popover
+ * look written out for light and dark (POPUP_MENU): nested submenus whose first row lines up
+ * with the row they open from, checks in a column of their own, monochrome icons, separators,
+ * shortcuts at the end, a list that scrolls inside its frame, edge clamping, and full keyboard
+ * navigation. All text is inserted via `.textContent` only.
  */
 const PAGE = `<!doctype html><meta charset="utf-8"><style>
 :root {
   color-scheme: light dark;
   --bg: ${POPUP_MENU.light.bg};
   --fg: ${POPUP_MENU.light.fg};
+  --muted: ${POPUP_MENU.light.muted};
   --subtle: ${POPUP_MENU.light.subtle};
-  --hover: ${POPUP_MENU.light.hover};
+  --selected: ${POPUP_MENU.light.selected};
   --line: ${POPUP_MENU.light.line};
-  --border: ${POPUP_MENU.light.border};
+  --line-strong: ${POPUP_MENU.light.lineStrong};
   --shadow: ${POPUP_MENU.light.shadow};
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: ${POPUP_MENU.dark.bg};
     --fg: ${POPUP_MENU.dark.fg};
+    --muted: ${POPUP_MENU.dark.muted};
     --subtle: ${POPUP_MENU.dark.subtle};
-    --hover: ${POPUP_MENU.dark.hover};
+    --selected: ${POPUP_MENU.dark.selected};
     --line: ${POPUP_MENU.dark.line};
-    --border: ${POPUP_MENU.dark.border};
+    --line-strong: ${POPUP_MENU.dark.lineStrong};
     --shadow: ${POPUP_MENU.dark.shadow};
   }
 }
@@ -612,15 +619,17 @@ html, body {
   position: fixed;
   inset: 0;
 }
+/* A panel: the frame of Gui's popovers, its rows in a list that scrolls inside it. */
 .menu {
   position: fixed;
+  display: flex;
+  flex-direction: column;
   min-width: 184px;
   max-width: 320px;
   max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  padding: 4px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
   background: var(--bg);
   color: var(--fg);
   box-shadow: var(--shadow);
@@ -633,25 +642,71 @@ html, body {
   opacity: 1;
   transform: translateY(0) scale(1);
 }
-.menu::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/*
+ * The rows, ${ROW_INSET}px in from the frame, with a 6px scrollbar in the gutter on the right that
+ * leaves them there, and an edge that fades out over 16px where there's more to scroll to
+ * (POPOVER_LIST, scrollbar-slim and scroll-fade in the app). A row the arrows reach scrolls
+ * clear of the fade.
+ */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-top {
+  from { --fade-top: 0px; }
+  to { --fade-top: 16px; }
+}
+@keyframes fade-bottom {
+  from { --fade-bottom: 16px; }
+  to { --fade-bottom: 0px; }
+}
+.list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: ${ROW_INSET}px 0 ${ROW_INSET}px ${ROW_INSET}px;
+  scroll-padding-block: 16px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
+  animation: fade-top linear both, fade-bottom linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range: 0 24px, calc(100% - 24px) 100%;
+}
+.list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
   background: transparent;
 }
-.menu::-webkit-scrollbar-track,
-.menu::-webkit-scrollbar-corner,
-.menu::-webkit-scrollbar-button {
+.list::-webkit-scrollbar-track,
+.list::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.list::-webkit-scrollbar-button {
   display: none;
-  background: transparent;
 }
-.menu::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
+.list::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
   border-radius: 9999px;
   background-clip: padding-box;
-  background-color: color-mix(in srgb, var(--subtle) 40%, transparent);
+  background-color: transparent;
 }
-.menu::-webkit-scrollbar-thumb:hover,
-.menu::-webkit-scrollbar-thumb:active {
+.list:hover::-webkit-scrollbar-thumb {
+  background-color: var(--line-strong);
+}
+.list::-webkit-scrollbar-thumb:hover,
+.list::-webkit-scrollbar-thumb:active {
   background-color: var(--subtle);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -665,6 +720,7 @@ html, body {
   margin: 5px 8px;
   background: var(--line);
 }
+/* A row as Gui's MenuRow draws one: 28px, its text 8px in, 12px. */
 .row {
   display: flex;
   align-items: center;
@@ -676,19 +732,38 @@ html, body {
   border-radius: 6px;
   background: transparent;
   color: var(--fg);
-  font: 400 13px/18px inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
   text-align: left;
   cursor: default;
   outline: none;
 }
+/* Under the pointer or the arrow keys: the selected fill, and nothing on it left subtle. */
 .row.active {
-  background: var(--hover);
+  background: var(--selected);
+}
+.row.active .icon,
+.row.active .sublabel,
+.row.active .shortcut,
+.row.active .chevron {
+  color: var(--muted);
 }
 .row.disabled {
-  opacity: 0.42;
+  opacity: 0.5;
   pointer-events: none;
 }
-.lead {
+/* The check, in a column of its own before the icons, in a panel where something's checked */
+.check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--fg);
+}
+.icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -696,10 +771,6 @@ html, body {
   height: 14px;
   flex-shrink: 0;
   color: var(--subtle);
-}
-.lead.checked,
-.row.active .lead {
-  color: var(--fg);
 }
 .text {
   display: flex;
@@ -793,10 +864,12 @@ html, body {
     }
   }
 
-  function highlight(panel, idx) {
+  // The row under the pointer is where it is; one the arrows reach scrolls clear of the faded
+  // edges (the list's scroll-padding), never under a resting pointer.
+  function highlight(panel, idx, keys) {
     panel.rows.forEach((r, i) => r.el.classList.toggle('active', i === idx));
     panel.active = idx;
-    if (idx >= 0 && panel.rows[idx]) {
+    if (keys && idx >= 0 && panel.rows[idx]) {
       panel.rows[idx].el.scrollIntoView({ block: 'nearest' });
     }
   }
@@ -809,7 +882,11 @@ html, body {
     el.setAttribute('role', 'menu');
     el.dataset.guiPopupMenu = String(depth);
 
-    const hasLeading = items.some((it) => it.type === 'item' && (it.checked || Boolean(it.icon)));
+    const list = document.createElement('div');
+    list.className = 'list';
+    el.appendChild(list);
+    const hasCheck = items.some((it) => it.type === 'item' && it.checked);
+    const hasIcon = items.some((it) => it.type === 'item' && Boolean(it.icon));
     const rows = [];
     const panel = { el, rows, active: -1, depth };
 
@@ -820,7 +897,7 @@ html, body {
         const sep = document.createElement('div');
         sep.className = 'sep';
         sep.setAttribute('role', 'separator');
-        el.appendChild(sep);
+        list.appendChild(sep);
         return;
       }
       const btn = document.createElement('button');
@@ -831,18 +908,21 @@ html, body {
       if (!item.enabled) btn.setAttribute('aria-disabled', 'true');
       if (item.submenu) btn.setAttribute('aria-haspopup', 'menu');
 
-      if (hasLeading) {
-        const lead = document.createElement('span');
+      if (hasCheck) {
+        const check = document.createElement('span');
+        check.className = 'check';
         if (item.checked) {
-          lead.className = 'lead checked';
-          lead.appendChild(svgPaths(['M2.5 6.2L5 8.7L9.5 3.5'], '0 0 12 12', 12, 1.7));
-        } else {
-          lead.className = 'lead';
-          if (item.icon && ICONS[item.icon]) {
-            lead.appendChild(svgPaths(ICONS[item.icon], '0 0 24 24', 13.5, 1.75));
-          }
+          check.appendChild(svgPaths(['M2.5 6.2L5 8.7L9.5 3.5'], '0 0 12 12', 12, 1.7));
         }
-        btn.appendChild(lead);
+        btn.appendChild(check);
+      }
+      if (hasIcon) {
+        const icon = document.createElement('span');
+        icon.className = 'icon';
+        if (item.icon && ICONS[item.icon]) {
+          icon.appendChild(svgPaths(ICONS[item.icon], '0 0 24 24', 13.5, 1.75));
+        }
+        btn.appendChild(icon);
       }
 
       const textWrap = document.createElement('span');
@@ -909,7 +989,7 @@ html, body {
         });
       }
 
-      el.appendChild(btn);
+      list.appendChild(btn);
     });
 
     root.appendChild(el);
@@ -925,7 +1005,8 @@ html, body {
       if (x + rect.width > vw - PAD) {
         x = Math.max(PAD, anchor.panelRect.left - rect.width - SUB_GAP);
       }
-      y = Math.max(PAD, anchor.parentRect.top - 5);
+      // Its first row level with the row it opens from: up by its border and its list's inset.
+      y = Math.max(PAD, anchor.parentRect.top - ${ROW_INSET + 1});
       if (y + rect.height > vh - PAD) {
         y = Math.max(PAD, vh - rect.height - PAD);
       }
@@ -956,7 +1037,7 @@ html, body {
           ? enabled[0]
           : enabled[enabled.length - 1]
         : enabled[(current + step + enabled.length) % enabled.length];
-    highlight(panel, next);
+    highlight(panel, next, true);
   }
 
   root.addEventListener('pointerdown', (event) => {

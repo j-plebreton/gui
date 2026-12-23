@@ -346,6 +346,8 @@ export const Events = {
   find: 'find',
   /** A session's id and, transferred with it, the port its frames come through */
   devicePort: 'device:port',
+  /** Transferred with it, the port the pictures under a sheet come through (`SheetStillsMessage`) */
+  sheetStills: 'sheet:stills',
   /** The preview's matches as Chromium finds them (`FindResult`) */
   findResult: 'find:result',
   settings: 'settings',
@@ -356,6 +358,9 @@ export const Events = {
   /** Play one of Gui's synthesized chimes in the chrome renderer (`SoundPlay`) */
   playSound: 'sound:play',
 } as const
+
+/** What the preload hands the chrome page a sheet's port in (`Events.sheetStills`). */
+export const SHEET_STILLS_PORT = 'gui:sheet-stills'
 
 /** What a menu in main asks the board to do: rename a frame or the canvas in place, zoom to fit. */
 export type BoardCommand =

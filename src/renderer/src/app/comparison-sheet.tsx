@@ -61,7 +61,7 @@ function Sheet({ view, open }: { view: ComparisonView; open: boolean }) {
       // Only looked at: the sheet has the keyboard, for the arrow keys, rather than its close
       // button showing a focus ring from the start.
       focusSelf
-      className="flex flex-col items-center gap-3 px-3 py-3"
+      className="flex flex-col items-center gap-3"
     >
       <button
         type="button"

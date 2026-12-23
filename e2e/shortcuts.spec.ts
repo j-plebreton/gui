@@ -764,7 +764,7 @@ test('⌘↩ and ⌘⌫ answer the waiting card once, never with Always, and not
 
   // Agent → Don't Allow, from the menu (or the key outside the chat).
   await waitingCard(session, 'npm run step-4')
-  await clickMenu(session, "Don't Allow")
+  await clickMenu(session, 'Don’t Allow')
   expect((await answered(outcomes, 4))[3]?.outcome.optionId).toBe('reject')
   await session.waitForTurn(0)
   await waitFor(async () => !(await keys()).allow, 'Allow off again')

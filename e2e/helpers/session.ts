@@ -41,6 +41,8 @@ export interface LaunchOptions {
   colorScheme?: 'light' | 'dark'
   /** More environment for the app, e.g. the `SHELL` its terminals start */
   env?: Record<string, string>
+  /** More command-line switches for the app, e.g. `--mute-audio` */
+  args?: string[]
   /**
    * Reduce motion, whatever the machine is set to (CI's runner has it on): 'no-preference'
    * (the default) moves things, 'reduce' doesn't. Main gets it through GUI_E2E_REDUCED_MOTION,
@@ -597,7 +599,7 @@ export async function launchGui(
   const reducedMotion = options.reducedMotion ?? 'no-preference'
   const app = await electron.launch({
     executablePath: electronExecutable(),
-    args: [REPO_ROOT, `--user-data-dir=${copy.userData}`],
+    args: [REPO_ROOT, `--user-data-dir=${copy.userData}`, ...(options.args ?? [])],
     env: launchEnv({
       // amp-acp records every session it starts, a health check's included. Keep those in
       // the test's profile rather than the developer's ~/.local/state.

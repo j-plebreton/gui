@@ -501,7 +501,7 @@ export class AgentHealthStore extends EventEmitter<{ change: [health: AgentHealt
           child.once('exit', (code) => {
             const detail = output.trim().split('\n').at(-1)
             if (code === 0) resolve()
-            else reject(new Error(detail ? `Sign-in didn't finish: ${detail}` : 'Sign-in failed.'))
+            else reject(new Error(detail ? `Sign-in didn’t finish: ${detail}` : 'Sign-in failed.'))
           })
         }),
         SIGN_IN_TIMEOUT_MS,
@@ -601,7 +601,7 @@ export class AgentHealthStore extends EventEmitter<{ change: [health: AgentHealt
       const info = await withTimeout(
         session.start({ mcpServers: [], authenticate }),
         authenticate ? SIGN_IN_TIMEOUT_MS : CHECK_TIMEOUT_MS,
-        authenticate ? 'Sign-in timed out.' : "The agent didn't respond. Try again.",
+        authenticate ? 'Sign-in timed out.' : 'The agent didn’t respond. Try again.',
       )
       // Claude Code starts a session signed out all the same: without this, the user's first
       // message would be what finds out.
@@ -657,7 +657,7 @@ export class AgentHealthStore extends EventEmitter<{ change: [health: AgentHealt
     await withTimeout(
       session.setConfigOption(provider.id, saved),
       PROVIDER_TIMEOUT_MS,
-      "The agent didn't switch providers.",
+      'The agent didn’t switch providers.',
     ).catch(() => undefined)
   }
 

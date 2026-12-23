@@ -337,7 +337,7 @@ export class BoardCaptures {
     })
     this.track(job)
     const image = await job.done
-    if (!image) throw new Error(`Couldn't render frame ${id}.`)
+    if (!image) throw new Error(`Couldn’t render frame ${id}.`)
     return image
   }
 
@@ -349,7 +349,7 @@ export class BoardCaptures {
     })
     this.track(job)
     const bytes = await job.done
-    if (!bytes) throw new Error(`Couldn't render frame ${id}.`)
+    if (!bytes) throw new Error(`Couldn’t render frame ${id}.`)
     return bytes
   }
 

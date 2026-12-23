@@ -81,11 +81,11 @@ async function downloadFile(
 ): Promise<string> {
   const response = await follow(new URL(url), what, mayFetch, signal)
   if (!response.ok || !response.body) {
-    throw new Error(`Couldn't download ${what} (${response.status}).`)
+    throw new Error(`Couldn’t download ${what} (${response.status}).`)
   }
   const length = Number(response.headers.get('content-length'))
   const total = Number.isFinite(length) && length > 0 ? length : null
-  const tooLarge = () => new Error(`Couldn't download ${what}: it's larger than expected.`)
+  const tooLarge = () => new Error(`Couldn’t download ${what}: it’s larger than expected.`)
   if (total !== null && total > maxBytes) {
     await response.body.cancel()
     throw tooLarge()
@@ -139,7 +139,7 @@ export async function downloadText(
 ): Promise<string> {
   const response = await follow(new URL(url), what, (_url, from) => from === null, signal)
   if (!response.ok || !response.body) {
-    throw new Error(`Couldn't download ${what} (${response.status}).`)
+    throw new Error(`Couldn’t download ${what} (${response.status}).`)
   }
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
@@ -151,7 +151,7 @@ export async function downloadText(
     received += value.length
     if (received > maxBytes) {
       await reader.cancel()
-      throw new Error(`Couldn't download ${what}: it's larger than expected.`)
+      throw new Error(`Couldn’t download ${what}: it’s larger than expected.`)
     }
     chunks.push(value)
   }
@@ -184,5 +184,5 @@ async function follow(
     from = at
     at = new URL(location, at)
   }
-  throw new Error(`Couldn't download ${what}: it's somewhere else than expected.`)
+  throw new Error(`Couldn’t download ${what}: it’s somewhere else than expected.`)
 }

@@ -63,11 +63,11 @@ describe.skipIf(!available)('transcribe', () => {
       'console.error("Electron says something first."); console.error("The file is not audio."); process.exit(1)',
     )
     await expect(transcribe('in.wav', new AbortController().signal, failed)).rejects.toThrow(
-      "Couldn't transcribe: The file is not audio.",
+      'Couldn’t transcribe: The file is not audio.',
     )
     const garbled = await helper('garbled', `process.stdout.write('{"segments":"no"}')`)
     await expect(transcribe('in.wav', new AbortController().signal, garbled)).rejects.toThrow(
-      "Couldn't read the transcript.",
+      'Couldn’t read the transcript.',
     )
     for (const missing of ['missing', 'missing.js'])
       await expect(

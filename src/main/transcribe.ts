@@ -150,7 +150,7 @@ export const TRANSCRIBER_MISSING = 'The transcriber is missing from this copy of
 
 const EXIT_MESSAGES: Record<number, string> = {
   3: `Speech transcription is unavailable on ${THIS_COMPUTER}.`,
-  4: `Speech transcription doesn't support ${YOUR_COMPUTER}'s language yet.`,
+  4: `Speech transcription doesn’t support ${YOUR_COMPUTER}’s language yet.`,
 }
 
 /** The last line of a transcriber's stderr: on Windows, Electron may write lines before it. */
@@ -208,12 +208,12 @@ export async function transcribe(
     throw new TranscribeError(
       (code !== null && EXIT_MESSAGES[code]) ||
         (stderr
-          ? `Couldn't transcribe: ${lastLine(stderr).slice(0, 200)}`
-          : "Couldn't transcribe the recording."),
+          ? `Couldn’t transcribe: ${lastLine(stderr).slice(0, 200)}`
+          : 'Couldn’t transcribe the recording.'),
     )
   }
   const parsed = output.safeParse(JSON.parse(stdout || 'null'))
-  if (!parsed.success) throw new TranscribeError("Couldn't read the transcript.")
+  if (!parsed.success) throw new TranscribeError('Couldn’t read the transcript.')
   return {
     engine: IS_WINDOWS ? 'whisper' : 'apple',
     locale: parsed.data.locale,

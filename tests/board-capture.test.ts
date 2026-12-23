@@ -424,5 +424,5 @@ test("pdf throws when the frame couldn't be rendered", async () => {
     pdf: async () => null,
     dispose: () => undefined,
   })
-  await expect(owner.pdf('a')).rejects.toThrow("Couldn't render frame a.")
+  await expect(owner.pdf('a')).rejects.toThrow('Couldn’t render frame a.')
 })
