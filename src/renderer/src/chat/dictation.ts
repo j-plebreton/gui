@@ -10,7 +10,7 @@ import { failure, Microphone } from '../app/voice-capture'
 import { gui } from '../lib/api'
 import { type Place, placeAgain, placeAt, placeWords } from './dictation-place'
 import { caretOffset, draftText } from './draft'
-import { replaceDraftText, setNotice, useChat } from './store'
+import { currentMessage, replaceDraftText, setNotice, useChat } from './store'
 
 /**
  * Dictation: the message box's microphone button (main/dictation.ts). A click asks main to
@@ -35,7 +35,9 @@ const set = (state: DictationState) => useDictation.setState({ state })
 interface Writing extends Place {
   id: number
   microphone: Microphone
-  /** The message as it was when the place was found */
+  /** The message the words are for (currentMessage) */
+  message: number
+  /** Its text as it was when the place was found */
   text: string
 }
 
@@ -72,7 +74,13 @@ async function start() {
   const { draft } = useChat.getState()
   const microphone = new Microphone(id, (pcm) => gui.dictationAudio(id, pcm))
   const text = draftText(draft.doc)
-  const mine: Writing = { id, microphone, text, ...placeAt(text, caretOffset(draft)) }
+  const mine: Writing = {
+    id,
+    microphone,
+    message: currentMessage(),
+    text,
+    ...placeAt(text, caretOffset(draft)),
+  }
   writing = mine
   set('listening')
   try {
@@ -112,7 +120,8 @@ function write(heard: string) {
   // Nothing's written yet, so the place is only a promise: the user may have typed since.
   const place =
     writing.written || text === writing.text ? writing : placeAgain(writing.text, text, caret)
-  const placed = place && placeWords(text, place, heard, caret)
+  const sent = writing.message !== currentMessage()
+  const placed = !sent && place && placeWords(text, place, heard, caret)
   if (!placed) {
     const { id } = writing
     end()

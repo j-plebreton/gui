@@ -518,6 +518,10 @@ const SENT_WINDOW_MS = 3000
 /** How long main's answer waits for the turn before the composer clears without the rise. */
 const SENT_CLEAR_MS = 300
 
+/** Which message is being written: it changes as one is sent, whatever's typed next. */
+let messagesSent = 0
+export const currentMessage = () => messagesSent
+
 /**
  * The composer is sending `text` with the draft images `images` and the picks `picks` (by id):
  * when main's turn or queued message for it arrives, it rises out of the composer as the
@@ -530,6 +534,7 @@ export function noteSend(
   recordings: string[] = [],
   followUp: string | null = null,
 ) {
+  messagesSent++
   sent = { prompt: text, images, picks, recordings, followUp, at: performance.now() }
   sendingWith(picks)
 }

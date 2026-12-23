@@ -108,6 +108,8 @@ export function transcriptionUnavailable(): string | null {
 const PREPARE_TIMEOUT_MS = 15 * 60_000
 let preparing: Promise<boolean> | null = null
 let prepared = false
+/** While it's `preparing`: resolves once a file can be transcribed, or it ended. */
+let fileReady: Promise<unknown> = Promise.resolve()
 
 /**
  * Gets this computer's speech model for the user's language before the first narrated clip, or the
@@ -118,9 +120,13 @@ export function prepareTranscription(helper = transcriberPath()): Promise<boolea
   if (prepared) return Promise.resolve(true)
   if (transcriptionUnavailable()) return Promise.resolve(false)
   if (preparing) return preparing
+  let ready = () => {}
+  fileReady = new Promise<void>((resolve) => {
+    ready = resolve
+  })
   const getting = new Promise<boolean>((resolve) => {
     const child = spawnTranscriber(helper, ['--prepare'], {
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'ignore'],
       timeout: PREPARE_TIMEOUT_MS,
       killSignal: 'SIGKILL',
     })
@@ -133,8 +139,11 @@ export function prepareTranscription(helper = transcriberPath()): Promise<boolea
       if (preparing === getting) preparing = null
       prepared = ok
       app.off('will-quit', stop)
+      ready()
       resolve(ok)
     }
+    // whisper.cpp's says when the model for files is here, and goes on to the listening one.
+    child.stdout?.on('data', ready)
     child.once('error', (error) => {
       console.error('[gui] could not get the speech model ready', error)
       done(false)
@@ -161,7 +170,7 @@ export function transcriberExitMessage(code: number): string | null {
   return EXIT_MESSAGES[code] ?? null
 }
 
-/** Waits for the speech model that's on its way, unless `signal` stops it. */
+/** Waits for a file's speech model that's on its way, unless `signal` stops it. */
 async function modelReady(signal: AbortSignal) {
   if (!preparing || signal.aborted) return
   let stop = () => {}
@@ -169,7 +178,7 @@ async function modelReady(signal: AbortSignal) {
     stop = resolve
     signal.addEventListener('abort', stop, { once: true })
   })
-  await Promise.race([preparing, stopped])
+  await Promise.race([fileReady, stopped])
   signal.removeEventListener('abort', stop)
 }
 
