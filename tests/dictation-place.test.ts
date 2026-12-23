@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { placeAt, placeWords } from '../src/renderer/src/chat/dictation-place'
+import { placeAgain, placeAt, placeWords } from '../src/renderer/src/chat/dictation-place'
 
 // Where dictation's words go in the message (src/renderer/src/chat/dictation-place.ts).
 
@@ -26,6 +26,24 @@ describe('dictated words', () => {
       caret: 7,
       written: '',
     })
+  })
+
+  test('leave the caret where the user is typing past them', () => {
+    const place = { at: 0, written: 'Make the heading', gap: '' }
+    const text = 'Make the heading and the foot'
+    const typing = placeWords(text, place, 'Make the heading bigger', text.length)
+    expect(typing?.text).toBe('Make the heading bigger and the foot')
+    expect(typing?.caret).toBe(typing?.text.length)
+    // Before them it stays too, and right after them it follows them.
+    const second = { at: 8, written: 'big', gap: '' }
+    expect(placeWords('Make it big', second, 'bigger', 2)?.caret).toBe(2)
+    expect(placeWords('Make it big', second, 'bigger', 11)?.caret).toBe(14)
+  })
+
+  test('go where the caret is now when the message changed before the first of them', () => {
+    expect(placeAgain('', 'Hello', 5)).toEqual({ at: 5, written: '', gap: ' ' })
+    // Sent or cleared: they aren't for the next message.
+    expect(placeAgain('Fix this', '', 0)).toBeNull()
   })
 
   test('are not written into a message that changed where they were', () => {

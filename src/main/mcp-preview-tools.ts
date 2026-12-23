@@ -280,11 +280,13 @@ export function registerPreviewTools(
                     : page.interactions.snapshot()),
                   hint: null,
                 }
+          // A website's address is the one Gui knows, not the page's own (Chromium's error page
+          // says chrome-error://chromewebdata/).
           if (page.kind === 'website')
             return fromWebsite(
               'website_page',
               page,
-              JSON.stringify({ url: page.url(), ...(snapshot as object) }),
+              JSON.stringify({ ...(snapshot as object), url: page.url() }),
             )
           const result = untrusted('preview_page', JSON.stringify(snapshot))
           if (hint) result.content.push({ type: 'text', text: hint })

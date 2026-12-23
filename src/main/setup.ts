@@ -23,10 +23,10 @@ const ENV_LOCALS = ['.env', '.env.local', '.env.development.local']
 const ENV_TARGET = '.env.local'
 
 const MISSING_TOOL: Record<PackageManager, string> = {
-  bun: `bun isn't installed on ${THIS_COMPUTER}. Install it from bun.sh, then try again.`,
-  pnpm: `pnpm isn't installed on ${THIS_COMPUTER}. Install it from pnpm.io (or run \`corepack enable pnpm\`), then try again.`,
-  yarn: `Yarn isn't installed on ${THIS_COMPUTER}. Install it from yarnpkg.com (or run \`corepack enable yarn\`), then try again.`,
-  npm: `Node.js isn't set up on ${THIS_COMPUTER} yet. Set it up from the card above, then try again.`,
+  bun: `bun isn’t installed on ${THIS_COMPUTER}. Install it from bun.sh, then try again.`,
+  pnpm: `pnpm isn’t installed on ${THIS_COMPUTER}. Install it from pnpm.io (or run \`corepack enable pnpm\`), then try again.`,
+  yarn: `Yarn isn’t installed on ${THIS_COMPUTER}. Install it from yarnpkg.com (or run \`corepack enable yarn\`), then try again.`,
+  npm: `Node.js isn’t set up on ${THIS_COMPUTER} yet. Set it up from the card above, then try again.`,
 }
 
 export const installCommand = (pm: PackageManager) => `${pm} install`

@@ -396,8 +396,10 @@ test('a size the user adds is named, shown, kept in the menu, and deleted in Set
   expect((await session.state()).viewportSheetOpen).toBe(false)
   await expect(viewport).toHaveAccessibleName('Viewport: Desktop')
 
-  // A side out of range can't be added; only digits go in.
+  // A side out of range can't be added; only digits go in. (Typed once the sheet is ready, the
+  // name focused, as a person would: it opens once the window under it is pictured.)
   await chooseFromButtonMenu(app, viewport, 'Custom Size…')
+  await expect(name).toBeFocused()
   await width.fill('50')
   await expect(width).toHaveAttribute('aria-invalid', 'true')
   await expect(add).toBeDisabled()

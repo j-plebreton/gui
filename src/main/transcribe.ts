@@ -150,7 +150,7 @@ export const TRANSCRIBER_MISSING = 'The transcriber is missing from this copy of
 
 const EXIT_MESSAGES: Record<number, string> = {
   3: `Speech transcription is unavailable on ${THIS_COMPUTER}.`,
-  4: `Speech transcription doesn't support ${YOUR_COMPUTER}'s language yet.`,
+  4: `Speech transcription doesn’t support ${YOUR_COMPUTER}’s language yet.`,
 }
 
 /** The last line of a transcriber's stderr: on Windows, Electron may write lines before it. */
@@ -161,6 +161,18 @@ export function transcriberExitMessage(code: number): string | null {
   return EXIT_MESSAGES[code] ?? null
 }
 
+/** Waits for the speech model that's on its way, unless `signal` stops it. */
+async function modelReady(signal: AbortSignal) {
+  if (!preparing || signal.aborted) return
+  let stop = () => {}
+  const stopped = new Promise<void>((resolve) => {
+    stop = resolve
+    signal.addEventListener('abort', stop, { once: true })
+  })
+  await Promise.race([preparing, stopped])
+  signal.removeEventListener('abort', stop)
+}
+
 export async function transcribe(
   file: string,
   signal: AbortSignal,
@@ -169,6 +181,9 @@ export async function transcribe(
 ): Promise<Transcript> {
   const unavailable = transcriptionUnavailable()
   if (unavailable) throw new TranscribeError(unavailable)
+  // Not a second download of it, within the time that's meant for the words.
+  await modelReady(signal)
+  if (signal.aborted) throw new TranscribeError('Transcription stopped.')
   // Names to expect: whisper.cpp's transcriber takes them for a file; Apple's, only to listen.
   const args = [file]
   if (isScript(helper))
@@ -213,12 +228,12 @@ export async function transcribe(
     throw new TranscribeError(
       (code !== null && EXIT_MESSAGES[code]) ||
         (stderr
-          ? `Couldn't transcribe: ${lastLine(stderr).slice(0, 200)}`
-          : "Couldn't transcribe the recording."),
+          ? `Couldn’t transcribe: ${lastLine(stderr).slice(0, 200)}`
+          : 'Couldn’t transcribe the recording.'),
     )
   }
   const parsed = output.safeParse(JSON.parse(stdout || 'null'))
-  if (!parsed.success) throw new TranscribeError("Couldn't read the transcript.")
+  if (!parsed.success) throw new TranscribeError('Couldn’t read the transcript.')
   return {
     engine: IS_WINDOWS ? 'whisper' : 'apple',
     locale: parsed.data.locale,

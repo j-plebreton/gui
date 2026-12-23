@@ -75,7 +75,7 @@ describe('xdg-open on Linux', () => {
     const { child, spawn } = fakeSpawn()
     const opened = xdgOpen('https://usegui.com', { wait: false, cwd: '/' }, spawn)
     child.emit('error', Object.assign(new Error('spawn xdg-open ENOENT'), { code: 'ENOENT' }))
-    await expect(opened).rejects.toThrow("Couldn't run xdg-open")
+    await expect(opened).rejects.toThrow('Couldn’t run xdg-open')
   })
 
   test('rejects leading-dash targets and control characters in xdgOpen', async () => {

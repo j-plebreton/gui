@@ -134,11 +134,8 @@ export function Drawer({ state }: { state: WindowState }) {
       tab: 'server',
       label: 'Dev server',
       note: serverStatus(state).label,
-      icon: (
-        <span className="flex size-3.5 shrink-0 items-center justify-center">
-          <StatusDot status={serverStatus(state).status} />
-        </span>
-      ),
+      // The dot as wide as itself: first in the row, it starts on the log's text.
+      icon: <StatusDot status={serverStatus(state).status} />,
       errors: state.serverErrors,
     },
     ...terminals.map(
@@ -184,12 +181,10 @@ export function Drawer({ state }: { state: WindowState }) {
       >
         {open && <DrawerEdge size={size} />}
         {drawn && (
-          // The header recipe, but its tabs carry their own inset, so the first label lands
-          // near the 12px the recipe gives a title. Over the terminal's darker canvas, no
-          // hairline is needed.
+          // The header recipe, but its tabs carry their own inset: the first one sits 4px in,
+          // as it does from the top and bottom, and its dot 12px in, on the log's text.
           <PanelHeader
-            borderless
-            className="pl-1.5"
+            className="pl-1"
             actions={
               <IconButton
                 className={TIGHT_HIT_AREA}
@@ -258,7 +253,15 @@ export function Drawer({ state }: { state: WindowState }) {
                       className={cn(TAB_LABEL, 'pl-2', PRESS, terminal ? 'pr-7' : 'pr-2.5')}
                     >
                       {entry.icon}
-                      <span className={cn('truncate', entry.note && 'text-subtle')}>
+                      {/* An exited terminal's name is dimmed, a step up on a fill. */}
+                      <span
+                        className={cn(
+                          'truncate',
+                          terminal &&
+                            entry.note &&
+                            (selected ? 'text-muted' : 'text-subtle group-hover:text-muted'),
+                        )}
+                      >
                         {entry.label}
                       </span>
                       {!!entry.errors && (

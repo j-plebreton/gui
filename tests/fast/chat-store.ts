@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { type ChatTurnUpdate, TurnPublisher } from '../../src/shared/chat-transport'
+import { wordlessPrompt } from '../../src/shared/image-refs'
 import type { ChatMeta, ChatSnapshot, Turn, UnsentPart } from '../../src/shared/types'
 
 const listeners = new Map<string, (value: never) => void>()
@@ -267,7 +268,9 @@ say('onRecordingUpdate', { id: 'clip', narration: { status: 'done', text: 'other
 assert.equal(serializeDraft(useChat.getState().draft.doc).text, '[Image 1] make it blue')
 // The page loads again (it froze or crashed): the message is as it was, its pick, picture and
 // clip in place.
-const { applyDraft, setFollowUp } = await import('../../src/renderer/src/chat/store')
+const { applyDraft, noteSend, setFollowUp, settleSend } = await import(
+  '../../src/renderer/src/chat/store'
+)
 const { createDraft } = await import('../../src/renderer/src/chat/draft')
 const picked = { ...meta, queue: [], selection: [{ id: 'pick' }] } as unknown as ChatMeta
 emit('onChatReset', { meta: picked, turns: [], revisions: {} })
@@ -349,6 +352,48 @@ const swapped = makeRunning('stop-4', 4, 'cleared by new chat')
 publishTurn(swapped)
 publishTurn({ ...swapped, status: 'cancelled' })
 assert.equal(message().text, '')
+
+// Images or a recording sent without words went with Gui's own, which stay out of the box.
+const shot = { name: 'shot.png', thumbnail: 'data:,' }
+const wordless: [string, Partial<Turn>][] = [
+  [wordlessPrompt(1, 0), { attachments: [shot] }],
+  [wordlessPrompt(2, 0), { attachments: [shot, shot] }],
+  [wordlessPrompt(0, 1), { recordings: [{ id: 'clip' } as never] }],
+]
+for (const [i, [prompt, extra]] of wordless.entries()) {
+  const alone = makeRunning(`stop-alone-${i}`, 5 + i, prompt, extra)
+  publishTurn(alone)
+  publishTurn({ ...alone, status: 'cancelled', stoppedByUser: true })
+  assert.equal(message().text, '')
+}
+
+// A stop that comes while the message still rises out of the box puts it back all the same:
+// the box empties with the rise, then has the words again.
+const box = {
+  focus: () => {},
+  closest: () => null,
+  style: { setProperty: () => {}, removeProperty: () => {} },
+  getBoundingClientRect: () => ({ top: 0, left: 0, bottom: 20, right: 20, width: 20, height: 20 }),
+}
+Object.assign(globalThis, {
+  innerWidth: 100,
+  innerHeight: 100,
+  CSS: { escape: (text: string) => text },
+})
+Object.assign(document, { querySelector: () => box })
+media.matches = false
+const quick = makeRunning('stop-quick', 8, 'Compare [Image 1]', { attachments: [shot] })
+applyDraft(useChat.getState().draft.tr.insertText('Compare [Image 1]'))
+noteSend('Compare [Image 1]', [])
+publishTurn(quick)
+settleSend(true, 'Compare [Image 1]', [])
+publishTurn({ ...quick, status: 'cancelled', stoppedByUser: true })
+// The rise has begun and holds both updates.
+assert.equal(useChat.getState().turnsById['stop-quick'], undefined)
+applyTransition()
+assert.equal(useChat.getState().turnsById['stop-quick']?.status, 'cancelled')
+assert.equal(message().text, 'Compare')
+media.matches = true
 
 disconnectAgain()
 await new Promise((resolve) => setTimeout(resolve, 280))

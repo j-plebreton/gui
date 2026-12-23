@@ -67,10 +67,10 @@ export function SettingsApp() {
                 onClick={() => setSection(id)}
                 className={cn(
                   'no-drag flex h-7 w-full items-center gap-2 rounded-md px-2 text-left',
-                  'font-medium transition-[color,background-color,opacity]',
+                  'font-medium transition-opacity',
                   PRESS,
                   section === id
-                    ? 'bg-accent-soft text-accent-text'
+                    ? 'bg-selected text-fg'
                     : 'text-muted hover:bg-hover hover:text-fg',
                 )}
               >
@@ -83,13 +83,13 @@ export function SettingsApp() {
       </nav>
 
       <main className="flex min-w-0 flex-1 flex-col bg-canvas">
-        {/* On the content's own color with no rule under it, lined up with the column below;
-            the content fades out under it as it scrolls. */}
+        {/* On the content's own color with no rule under it, lined up with the column below
+            (24px in on both sides, as wide); the content fades out under it as it scrolls. */}
         <header
-          className="drag relative flex shrink-0 items-center pr-[10px]"
+          className="drag relative flex shrink-0 items-center px-6"
           style={{ height: TOOLBAR_HEIGHT }}
         >
-          <div className="mx-auto w-full max-w-xl px-6">
+          <div className="mx-auto w-full max-w-132">
             <h1 className="text-title font-semibold">{title}</h1>
           </div>
           {(settings?.windowControls ?? IS_LINUX) && (
@@ -100,8 +100,11 @@ export function SettingsApp() {
           )}
         </header>
         {/* Keyed by section so each one opens scrolled to the top. */}
-        <div key={section} className="min-h-0 flex-1 overflow-y-auto scroll-stable scroll-fade">
-          <div className="mx-auto flex max-w-xl flex-col gap-6 px-6 pt-2 pb-5">
+        <div
+          key={section}
+          className="min-h-0 flex-1 overflow-y-auto scroll-fade pl-6 scroll-stable-6"
+        >
+          <div className="mx-auto flex max-w-132 flex-col gap-8 pt-2 pb-5">
             {settings && section && <SectionContent section={section} settings={settings} />}
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron'
 import { DEVICE_PORT } from '../shared/device'
-import { Events, type GuiApi, Invoke, Send } from '../shared/ipc'
+import { Events, type GuiApi, Invoke, Send, SHEET_STILLS_PORT } from '../shared/ipc'
 import {
   type AllRequestArgs,
   createLegacyInvoker,
@@ -335,4 +335,9 @@ ipcRenderer.on(Events.displayFrames, (_event, on: boolean) => {
  */
 ipcRenderer.on(Events.devicePort, (event, session: string) => {
   window.postMessage({ type: DEVICE_PORT, session }, '*', event.ports)
+})
+
+/* So do the pictures of the tab's views under a sheet (main/sheet-stills.ts), the same way. */
+ipcRenderer.on(Events.sheetStills, (event) => {
+  window.postMessage({ type: SHEET_STILLS_PORT }, '*', event.ports)
 })

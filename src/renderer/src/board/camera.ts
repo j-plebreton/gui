@@ -49,12 +49,15 @@ export function dragOffset(start: BoardViewPoint, at: BoardViewPoint, camera: Bo
   return { dx: to.x - from.x, dy: to.y - from.y }
 }
 
+/** How far in from its area's edges a fit keeps what it shows. */
+const FIT_MARGIN = 64
+
 /**
  * Everything in `bounds` shown within `area` of the view, with a margin, at most 100%; or up
  * to the board's closest zoom with `closeUp`, as zooming to the selection does in Figma.
  */
 export function fitIn(bounds: BoardRect | null, area: BoardViewRect, closeUp = false): BoardCamera {
-  const fitted = fitCamera(bounds, area, undefined, closeUp ? ZOOM_MAX : 1)
+  const fitted = fitCamera(bounds, area, FIT_MARGIN, closeUp ? ZOOM_MAX : 1)
   // fitCamera fits a view whose corner is the board element's; this one's is `area`'s.
   return cameraAt(boardPoint(fitted.x, fitted.y), boardViewPoint(area.x, area.y), fitted.zoom)
 }
@@ -122,8 +125,67 @@ export function inMarquee(rect: BoardRect, marquee: BoardViewRect, camera: Board
   )
 }
 
-/** The floating chat is framed around only when what it leaves clear is at least this wide. */
+/** Room the floating chat leaves beside it counts only this wide (and, above or below it, tall). */
 export const CLEAR_MIN_WIDTH = 320
+
+/**
+ * Everything in `bounds` fitted in a view of `size` as `fitIn` fits it, clear of the floating
+ * chat where it covers the view (`cover`, in board-view pixels). The plain fit when that
+ * already misses the chat. Or else as large as it shows beside the chat, left, right, above or
+ * below it, moved from where the plain fit puts it only as far as that takes; of sides that
+ * show it as large, the one it moves least for. Beside a chat that leaves no side
+ * CLEAR_MIN_WIDTH across, the plain fit.
+ */
+export function fitAround(
+  bounds: BoardRect | null,
+  size: { width: number; height: number },
+  cover: BoardViewRect | null,
+  closeUp = false,
+): BoardCamera {
+  const plain = fitIn(bounds, boardViewRect(0, 0, size.width, size.height), closeUp)
+  if (!bounds || !cover) return plain
+  const left = Math.max(0, cover.x)
+  const top = Math.max(0, cover.y)
+  const right = Math.min(size.width, cover.x + cover.width)
+  const bottom = Math.min(size.height, cover.y + cover.height)
+  const drawn = boardViewRectFromBoard(bounds, plain)
+  const misses =
+    right <= left ||
+    bottom <= top ||
+    drawn.x + drawn.width <= left ||
+    drawn.x >= right ||
+    drawn.y + drawn.height <= top ||
+    drawn.y >= bottom
+  if (misses) return plain
+  const sides = [
+    boardViewRect(0, 0, left, size.height),
+    boardViewRect(right, 0, size.width - right, size.height),
+    boardViewRect(0, 0, size.width, top),
+    boardViewRect(0, bottom, size.width, size.height - bottom),
+  ].filter((side) => Math.min(side.width, side.height) >= CLEAR_MIN_WIDTH)
+  // The plain fit centres it in the view; beside the chat it stays as near there as it can.
+  const middle = boardPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  let best: { camera: BoardCamera; moved: number } | null = null
+  for (const side of sides) {
+    const { zoom } = fitIn(bounds, side, closeUp)
+    const x = nearest(size.width / 2, side.x, side.width, bounds.width * zoom)
+    const y = nearest(size.height / 2, side.y, side.height, bounds.height * zoom)
+    const moved = Math.hypot(x - size.width / 2, y - size.height / 2)
+    if (!best || zoom > best.camera.zoom || (zoom === best.camera.zoom && moved < best.moved))
+      best = { camera: cameraAt(middle, boardViewPoint(x, y), zoom), moved }
+  }
+  return best?.camera ?? plain
+}
+
+/**
+ * Where along a side (from `start`, `extent` long) to centre something `length` long: at `at`,
+ * or as near it as leaves FIT_MARGIN at both ends; the side's middle when nothing does.
+ */
+function nearest(at: number, start: number, extent: number, length: number) {
+  const low = start + FIT_MARGIN + length / 2
+  const high = start + extent - FIT_MARGIN - length / 2
+  return low > high ? start + extent / 2 : Math.min(high, Math.max(low, at))
+}
 
 /**
  * The part of a view of `size` the floating chat leaves clear, given where it covers the view

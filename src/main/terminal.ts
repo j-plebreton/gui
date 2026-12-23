@@ -40,7 +40,7 @@ export async function runInTerminal(command: string, intro: string) {
     const error = await openPath(file)
     if (!error) return
     await rm(file, { force: true })
-    throw new Error(`Couldn't open Terminal: ${error}`)
+    throw new Error(`Couldn’t open Terminal: ${error}`)
   }
   const env = await getShellEnv()
   try {

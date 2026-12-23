@@ -325,7 +325,7 @@ export async function archiveRecentChat(root: string) {
   const file = await historyFile(root)
   const tab = allTabs().find((each) => each.chatFile === file)
   if (tab) {
-    if (!(await tab.archiveChat())) throw new Error("This chat couldn't be archived.")
+    if (!(await tab.archiveChat())) throw new Error('This chat couldn’t be archived.')
   } else if (!(await archiveStoredChat(root))) {
     throw new Error('This chat is open in another tab.')
   }
@@ -347,7 +347,7 @@ const CLEAR_PROMPTS: Record<StorageKind, { message: string; detail: string }> = 
   previewData: {
     message: 'Clear preview data?',
     detail:
-      "Cookies, local storage, and cache of the apps you've previewed are deleted, which signs you out of them.",
+      'Cookies, local storage, and cache of the apps you’ve previewed are deleted, which signs you out of them.',
   },
 }
 

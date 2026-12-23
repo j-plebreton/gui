@@ -96,8 +96,8 @@ async function requireExecutable(
   const path = (await findAgentCommand(command, fallback, env.PATH))?.path
   if (!path) {
     throw new AgentMissingError(
-      `${agent.name} isn't installed.`,
-      `\`${command}\` wasn't found on your login shell's PATH.`,
+      `${agent.name} isn’t installed.`,
+      `\`${command}\` wasn’t found on your login shell’s PATH.`,
     )
   }
   return path
@@ -117,7 +117,7 @@ export async function requireVersion(
 ) {
   const read = await readCliVersion(path, env)
   if (read.version === null) {
-    const message = `Gui couldn't read ${agent.name}'s version, so it didn't start it. It may still be setting itself up. Try again in a moment.`
+    const message = `Gui couldn’t read ${agent.name}’s version, so it didn’t start it. It may still be setting itself up. Try again in a moment.`
     throw read.timedOut
       ? new TimeoutError(message, read.detail)
       : new DetailedError(message, read.detail)

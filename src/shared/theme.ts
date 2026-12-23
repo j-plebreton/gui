@@ -43,27 +43,30 @@ export const TOOLTIP = {
 } as const
 
 /**
- * Floating popup menu colors on Linux, matching --overlay/--fg/--line/--hover in styles.css.
- * Dark `subtle` (shortcuts, sublabels) is a step brighter than --subtle: it stays on the
- * hovered row, where --subtle would fall under 4.5:1.
+ * The Linux popup menu's colors (main/popup-menu.ts, a page of its own): --overlay, --fg,
+ * --muted, --subtle, --selected, --line, --line-strong and --elevation-popover from
+ * styles.css, the same values. Its frame and separators take --line, the scrollbar's thumb
+ * --line-strong; on the selected row --subtle steps up to --muted, as in the app.
  */
 export const POPUP_MENU = {
   light: {
     bg: '#ffffff',
     fg: '#18181a',
+    muted: '#4d4d52',
     subtle: '#626267',
-    hover: 'rgb(0 0 0 / 0.06)',
-    line: 'rgb(0 0 0 / 0.11)',
-    border: 'rgb(0 0 0 / 0.14)',
+    selected: 'rgb(0 0 0 / 0.08)',
+    line: 'rgb(0 0 0 / 0.08)',
+    lineStrong: 'rgb(0 0 0 / 0.14)',
     shadow: '0 10px 28px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06)',
   },
   dark: {
     bg: '#2f2f34',
     fg: '#f0f0f2',
-    subtle: '#b4b4bc',
-    hover: 'rgb(255 255 255 / 0.09)',
-    line: 'rgb(255 255 255 / 0.12)',
-    border: 'rgb(255 255 255 / 0.15)',
+    muted: '#b8b8bf',
+    subtle: '#a0a0a8',
+    selected: 'rgb(255 255 255 / 0.1)',
+    line: 'rgb(255 255 255 / 0.08)',
+    lineStrong: 'rgb(255 255 255 / 0.15)',
     shadow: '0 10px 28px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3)',
   },
 } as const

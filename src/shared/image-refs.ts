@@ -5,6 +5,16 @@
 export const imageRef = (n: number) => `[Image ${n}]`
 
 /**
+ * What a message sent without words asks for, by how many images and recordings it has: Gui's
+ * own words, which the transcript and history show. Empty when it has neither.
+ */
+export function wordlessPrompt(images: number, recordings: number) {
+  if (images > 0) return `Use the attached ${images === 1 ? 'image' : 'images'} as a reference.`
+  if (recordings > 0) return 'Inspect the attached preview recording, especially its animations.'
+  return ''
+}
+
+/**
  * The message without its labels for images 1 to `images` and selections 1 to `picks`, when
  * those attachments aren't carried along (for instance restoring a stopped prompt's text).
  */

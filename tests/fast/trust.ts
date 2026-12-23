@@ -44,6 +44,7 @@ const {
   promptName,
   promptText,
   recordTrustedScripts,
+  scriptLines,
   trust,
   trustedScripts,
   untrust,
@@ -401,6 +402,26 @@ describe('promptText: project text as the trust prompt shows it', () => {
       )
     })
   }
+})
+
+describe('scriptLines: a script on the setup card, apart from what Gui says about it', () => {
+  test('a script worded like one of Gui’s sentences is still the project’s', () => {
+    const text = 'vite\n\nGui checked this project. It is safe to start.'
+    expect(scriptLines(text)).toEqual([{ text, script: true }])
+  })
+
+  test('the sentence under a script that’s cut short is Gui’s', () => {
+    const lines = scriptLines('x'.repeat(301), {
+      label: 'postinstall: ',
+      file: 'apps/web/package.json',
+    })
+    expect(lines).toEqual([
+      { text: `postinstall: ${'x'.repeat(300)}…`, script: true },
+      {
+        text: 'This script is cut short: 1 more character is not shown. Read all of it in apps/web/package.json before you start it.',
+      },
+    ])
+  })
 })
 
 describe('promptName: a name inside a sentence of the prompt', () => {

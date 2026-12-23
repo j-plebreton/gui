@@ -145,6 +145,8 @@ describe('serializeTemplate', () => {
 
   test('resolves semantic monochrome icons and groups top-level app menu items with separators', () => {
     expect(menuIconFor({ label: 'Desktop' })).toBe('monitor')
+    expect(menuIconFor({ label: 'iPhone' })).toBe('mobile')
+    expect(menuIconFor({ label: 'Android' })).toBe('mobile')
     expect(menuIconFor({ label: 'Open Project…' })).toBe('folder-open')
     expect(menuIconFor({ label: 'My App', sublabel: '/tmp/app' })).toBe('folder')
     expect(menuIconFor({ label: 'Quit', role: 'quit' })).toBe('logout')

@@ -155,6 +155,8 @@ export interface Listener {
 
 /** Once the audio ends, how long the last words may take before what's heard is all of it */
 const SETTLE_MS = 5000
+/** When it doesn't hear yet as the audio ends (the model is loading), how long that may take */
+const START_MS = 35_000
 const MAX_ERROR_BYTES = 4096
 
 /** Starts a transcriber for one comment; `hints` are words to expect, such as the pick's. */
@@ -174,6 +176,10 @@ export function listen(
   let settled = false
   /** It said more than MAX_VOICE_OUTPUT_BYTES. */
   let overran = false
+  /** It has said it hears. */
+  let ready = false
+  /** It has said words. */
+  let said = false
   let settle: ReturnType<typeof setTimeout> | undefined
   let errors = ''
   const stop = () => {
@@ -186,10 +192,24 @@ export function listen(
     stop()
     events.ended(result)
   }
+  const stopIn = (ms: number) => {
+    clearTimeout(settle)
+    settle = setTimeout(() => {
+      settled = true
+      child.kill('SIGKILL')
+    }, ms)
+  }
   const lines = new HeardLines((line) => {
     if (over) return
-    if ('ready' in line) events.ready()
-    else events.heard(line.text, line.final)
+    if ('ready' in line) {
+      // Only now can it hear the audio that waited, so the last words' time begins.
+      if (finishing && !ready) stopIn(SETTLE_MS)
+      ready = true
+      events.ready()
+      return
+    }
+    said ||= line.text.trim() !== ''
+    events.heard(line.text, line.final)
   })
   child.stdout?.on('data', (chunk: Buffer) => {
     if (over || overran || lines.push(chunk)) return
@@ -216,7 +236,8 @@ export function listen(
       return
     }
     lines.end()
-    if (settled || code === 0) {
+    // Stopped before it said a word, it didn't hear: silence ends with 0.
+    if (settled ? said : code === 0) {
       end({ kind: 'done' })
       return
     }
@@ -244,10 +265,7 @@ export function listen(
       if (over || finishing) return
       finishing = true
       endInput(child)
-      settle = setTimeout(() => {
-        settled = true
-        child.kill('SIGKILL')
-      }, SETTLE_MS)
+      stopIn(ready ? SETTLE_MS : START_MS)
     },
     cancel() {
       if (over) return

@@ -39,7 +39,19 @@ test('a failed start offers the agent, and a start command set in Gui starts the
   await expect(session.chrome.getByRole('button', { name: /^Fix with / }).first()).toBeVisible()
   await session.shot('crashed')
 
-  await session.chrome.getByRole('button', { name: 'Change', exact: true }).click()
+  // While the command is being changed, that form's buttons take the message's place. Cancel
+  // brings them back, with the keyboard where it was.
+  const canvas = session.chrome.getByRole('main')
+  const change = canvas.getByRole('button', { name: 'Change', exact: true })
+  const fix = canvas.getByRole('button', { name: /^Fix with / })
+  await change.click()
+  await expect(canvas.getByRole('button', { name: 'Save and start' })).toBeVisible()
+  await expect(fix).toHaveCount(0)
+  await canvas.getByRole('button', { name: 'Cancel' }).click()
+  await expect(fix).toBeVisible()
+  await expect(change).toBeFocused()
+
+  await change.click()
   const command = session.chrome.getByLabel('Dev server command')
   await expect(command).toHaveValue('bun run dev')
   await command.fill('bun run dev:real')

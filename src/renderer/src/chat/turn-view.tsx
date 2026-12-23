@@ -548,7 +548,6 @@ function DirectEdit({
                 {showRedo && (
                   <Button
                     size="sm"
-                    variant="soft"
                     icon={Redo2}
                     loading={busy === 'redo'}
                     onClick={() => run('redo', () => gui.redo())}
@@ -560,7 +559,6 @@ function DirectEdit({
             ) : (
               <Button
                 size="sm"
-                variant="soft"
                 icon={Undo2}
                 className="shrink-0"
                 loading={busy === 'undo'}
@@ -1230,7 +1228,7 @@ function Permission({
       ) : (
         !asked &&
         subject !== fileNames(locations) && (
-          <pre className="max-h-32 select-text overflow-y-auto scroll-stable whitespace-pre-wrap wrap-anywhere rounded-md bg-fill px-2 py-1.5 font-mono text-small text-fg">
+          <pre className="max-h-32 select-text overflow-y-auto scrollbar-slim whitespace-pre-wrap wrap-anywhere rounded-md bg-fill py-1.5 pl-2 scroll-stable-2 font-mono text-small text-fg">
             {subject}
           </pre>
         )
@@ -1366,7 +1364,7 @@ function EditPreview({ diff, named }: { diff: EditDiff[]; named: boolean }) {
   return (
     <section
       aria-label="Changes"
-      className="flex max-h-40 select-text flex-col gap-1.5 overflow-y-auto scroll-stable rounded-md bg-fill px-2 py-1.5 font-mono text-caption"
+      className="flex max-h-40 select-text flex-col gap-1.5 overflow-y-auto scrollbar-slim rounded-md bg-fill py-1.5 pl-2 scroll-stable-2 font-mono text-caption"
     >
       {diff.map((file) => (
         <div key={file.path} className="flex flex-col">
@@ -1769,7 +1767,6 @@ function Result({ turn, showRedo }: { turn: Turn; showRedo: boolean }) {
               {showRedo && (
                 <Button
                   size="sm"
-                  variant="soft"
                   icon={Redo2}
                   loading={busy === 'redo'}
                   onClick={() => run('redo', () => gui.redo())}
@@ -1782,7 +1779,6 @@ function Result({ turn, showRedo }: { turn: Turn; showRedo: boolean }) {
             // Stays while asking, so the row doesn't shift and focus isn't lost; it toggles the question.
             <Button
               size="sm"
-              variant="soft"
               icon={Undo2}
               loading={busy === 'undo'}
               aria-expanded={later > 0 ? asking : undefined}

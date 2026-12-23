@@ -53,7 +53,7 @@ export function validateStartCommandUrl(raw: string): { url: string } | { error:
   const withScheme = /^[a-z][\w+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`
   if (!isLoopback(withScheme)) {
     return {
-      error: `The address must be on ${THIS_COMPUTER}, like http://localhost:3000. To preview a dev server on another machine, use Gui's remote preview (gui_open_url) instead.`,
+      error: `The address must be on ${THIS_COMPUTER}, like http://localhost:3000. To preview a dev server on another machine, use Gui’s remote preview (gui_open_url) instead.`,
     }
   }
   return { url: new URL(withScheme).toString() }
@@ -84,7 +84,7 @@ export async function validateStartCommand(
       (info) => info.isDirectory(),
       () => false,
     )
-    if (rel === null || !isDir) throw new Error(`${given} isn't a folder in this project.`)
+    if (rel === null || !isDir) throw new Error(`${given} isn’t a folder in this project.`)
     dir = rel ? rel.split(/[\\/]/).join(posix.sep) : null
   }
 

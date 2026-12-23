@@ -25,6 +25,8 @@ class FakeWebContents extends EventEmitter {
   loadURL = async () => undefined
   loadFile = async () => undefined
   reload = () => undefined
+  paste = () => undefined
+  pasteAndMatchStyle = () => undefined
   focus = () => {
     ops.push({ kind: 'focus' })
   }

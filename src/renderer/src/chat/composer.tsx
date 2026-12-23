@@ -400,9 +400,11 @@ export function Composer({
           {recordings.length > 0 && (
             <fieldset
               aria-label="Attached recordings"
+              // A slim scrollbar, so the clips sit 8px in on both sides as the images do;
+              // clear of Show conversation as they are (cornered).
               className={cn(
-                'scroll-stable flex max-h-36 flex-col gap-2 overflow-y-auto px-2 pt-2',
-                cornered,
+                'flex max-h-36 flex-col gap-2 overflow-y-auto scrollbar-slim pt-2 pl-2 scroll-stable-2',
+                onShowConversation && 'scroll-stable-8',
               )}
             >
               {recordings.map((clip) => (
@@ -441,11 +443,11 @@ export function Composer({
                   : `Ask ${meta.agentName}…`
             }
             className={cn(
-              'scroll-stable block max-h-40 min-h-8.5 w-full overflow-y-auto bg-transparent px-2.5 pt-1.5 pb-1 text-fg',
+              'block max-h-40 min-h-8.5 w-full overflow-y-auto bg-transparent pt-1.5 pb-1 pl-2.5 scroll-stable-2.5 text-fg',
               // Clear of Show conversation only where it sits: on the first line.
               onShowConversation &&
                 attachments.length + pending + recordings.length === 0 &&
-                'pr-8',
+                'scroll-stable-10',
             )}
           />
           {/* Said in full once, before the first message with Auto on; then the Auto control's

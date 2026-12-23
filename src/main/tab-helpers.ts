@@ -230,7 +230,7 @@ export function shownTools(status: DeveloperToolsStatus): TabState['developerToo
 
 export function frameError(error: unknown) {
   dialog.showErrorBox(
-    "Couldn't export the frame",
+    'Couldn’t export the frame',
     error instanceof Error ? error.message : String(error),
   )
 }

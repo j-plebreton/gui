@@ -230,6 +230,11 @@ export interface PreviewToolsDeps extends Omit<PageDeps, 'kind'> {
   currentUrl: () => string | null
   navigate: (url: string) => Promise<void>
   /**
+   * Once a load is over, and the preview done waiting for an app whose server was restarting
+   * (app-wait.ts): why the page isn't there, or null when it is
+   */
+  loaded: () => Promise<string | null>
+  /**
    * On a canvas, where the only pages are its frames: opens the frame `url` names (on the
    * canvas's own address), or throws; where it landed. Absent in a project.
    */
@@ -1171,16 +1176,36 @@ export class PreviewTools extends PageTools {
       return opened
     }
     const remote = Boolean(this.deps.remoteOrigin?.())
-    await withTimeout(
-      this.deps.navigate(url.toString()),
+    const failed = await withTimeout(
+      this.deps.navigate(url.toString()).then(() => this.deps.loaded()),
       remote
         ? `${url} didn't finish loading within ${NAVIGATION_TIMEOUT_MS / 1000}s; verify the remote dev server is reachable`
         : `${url} didn't finish loading within ${NAVIGATION_TIMEOUT_MS / 1000}s; it may still be compiling (check dev_server_logs)`,
       NAVIGATION_TIMEOUT_MS,
     )
+    this.assertLive()
+    if (failed) throw new Error(failed)
     await sleep(300)
     this.assertLive()
     return this.deps.currentUrl() ?? url.toString()
+  }
+
+  /** As a page's, and for an app whose server is restarting it waits, as the preview does. */
+  override async reload() {
+    const reloaded = await super.reload()
+    if (reloaded.loading) return reloaded
+    const failed = await withTimeout(
+      this.deps.loaded(),
+      `${reloaded.url} didn't finish loading within ${NAVIGATION_TIMEOUT_MS / 1000}s; it may still be compiling (check dev_server_logs)`,
+      NAVIGATION_TIMEOUT_MS,
+    )
+    this.assertLive()
+    if (failed) throw new Error(failed)
+    const { wc } = this.deps
+    return {
+      url: wc.isDestroyed() ? '' : wc.getURL(),
+      loading: !wc.isDestroyed() && wc.isLoading(),
+    }
   }
 
   /**

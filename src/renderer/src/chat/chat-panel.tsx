@@ -723,8 +723,6 @@ function Header({ meta, shaping = false }: { meta: ChatMeta; shaping?: boolean }
   const titleBar = (meta.docked || meta.popped) && !shaping
   return (
     <PanelHeader
-      // No line under it: the conversation fades out under it once scrolled (scroll-fade).
-      borderless
       onPointerDown={meta.popped ? undefined : onDragStart}
       // As the sidebar (or popped out) it's level with the window's title bar: as tall as the
       // toolbar, or the tab row beside it while that shows, with the traffic lights at its

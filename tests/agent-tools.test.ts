@@ -11,7 +11,7 @@ import {
   type RunningOutsideServer,
   startOutsideMcpServer,
 } from '../src/main/outside-mcp'
-import { PreviewTools } from '../src/main/preview-tools'
+import { PageTools, PreviewTools } from '../src/main/preview-tools'
 import { Variations } from '../src/main/variations'
 
 type RegisteredCall = (args: Record<string, unknown>) => Promise<{
@@ -99,7 +99,16 @@ describe('P1: tool schemas, website-clause gating, and MCP annotations', () => {
 })
 
 describe('P2 & P4: preview_snapshot options, preview_type submit, world reuse, and preview_inspect compactness', () => {
-  function makePreviewHarness(options: { website?: boolean; targetError?: string } = {}) {
+  function makePreviewHarness(
+    options: {
+      website?: boolean
+      targetError?: string
+      /** A website the agent opened is showing, at this address as Gui knows it */
+      shownWebsite?: string
+      /** What the page's snapshot says its address is (`location.href`) */
+      pageUrl?: string
+    } = {},
+  ) {
     const sent: { method: string; params?: Record<string, unknown> }[] = []
     let lastSnapshotExpr = ''
     let queryCount = 0
@@ -152,7 +161,7 @@ describe('P2 & P4: preview_snapshot options, preview_type submit, world reuse, a
           return {
             result: {
               value: {
-                url: 'http://localhost:5173/',
+                url: options.pageUrl ?? 'http://localhost:5173/',
                 title: 'App',
                 viewport: { width: 800, height: 600 },
                 scroll: { x: 0, y: 0 },
@@ -192,6 +201,18 @@ describe('P2 & P4: preview_snapshot options, preview_type submit, world reuse, a
       getTitle: () => 'App',
       isLoading: () => false,
     }
+    const { shownWebsite } = options
+    const website = shownWebsite
+      ? new PageTools({
+          kind: 'website',
+          wc: { ...wc, getURL: () => shownWebsite },
+          inspector,
+          viewScale: () => 1,
+          restoreViewport: async () => {},
+          guide: () => true,
+          pointer: { paced: () => false, move: async () => {}, key: () => {} },
+        } as unknown as ConstructorParameters<typeof PageTools>[0])
+      : null
     const tools = new PreviewTools({
       wc,
       inspector,
@@ -221,7 +242,7 @@ describe('P2 & P4: preview_snapshot options, preview_type submit, world reuse, a
         move: async () => {},
         key: () => {},
       },
-      website: { shown: () => null, takeClosedNote: () => null, close: () => {} },
+      website: { shown: () => website, takeClosedNote: () => null, close: () => {} },
       problems: {
         list: () => [],
         recentConsole: () => [
@@ -275,6 +296,25 @@ describe('P2 & P4: preview_snapshot options, preview_type submit, world reuse, a
     const missing = await snap({ selector: '#absent' })
     expect(missing.isError).toBe(true)
     expect(missing.content[0]?.text).toContain('call preview_snapshot without selector')
+  })
+
+  test('preview_snapshot on a website gives the address Gui knows, not the one the page gives', async () => {
+    // Chromium's error page, standing in for a page that didn't load, says it's at
+    // chrome-error://chromewebdata/.
+    const { calls } = makePreviewHarness({
+      shownWebsite: 'https://shop.example/signup',
+      pageUrl: 'chrome-error://chromewebdata/',
+    })
+    const snap = calls.get('preview_snapshot')
+    if (!snap) throw new Error('missing preview_snapshot')
+
+    const result = await snap({})
+    expect(result.isError).toBeUndefined()
+    const fenced = result.content[0]?.text ?? ''
+    expect(fenced).toMatch(/<website_page_[0-9a-f]{8}>/)
+    const page = JSON.parse(fenced.slice(fenced.indexOf('{'), fenced.lastIndexOf('}') + 1))
+    expect(page.url).toBe('https://shop.example/signup')
+    expect(fenced).not.toContain('chrome-error')
   })
 
   test('preview_type submit: true presses Enter atomically and reuses isolated world context', async () => {

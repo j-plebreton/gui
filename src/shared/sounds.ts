@@ -272,3 +272,31 @@ export function renderSoundPcm(tune: GuiTune, sampleRate = 48_000): Float32Array
   for (let i = 0; i < samples.length; i++) samples[i] = (samples[i] ?? 0) * scale
   return samples
 }
+
+/** A chime as a 16-bit mono WAV, for an `<audio>` element. */
+export function renderSoundWav(kind: GuiTune): ArrayBuffer {
+  const rate = 48_000
+  const pcm = renderSoundPcm(kind, rate)
+  const bytes = pcm.length * 2
+  const wav = new DataView(new ArrayBuffer(44 + bytes))
+  const text = (at: number, chars: string) => {
+    for (let i = 0; i < chars.length; i++) wav.setUint8(at + i, chars.charCodeAt(i))
+  }
+  text(0, 'RIFF')
+  wav.setUint32(4, 36 + bytes, true)
+  text(8, 'WAVEfmt ')
+  wav.setUint32(16, 16, true)
+  wav.setUint16(20, 1, true) // PCM
+  wav.setUint16(22, 1, true) // Channels
+  wav.setUint32(24, rate, true)
+  wav.setUint32(28, rate * 2, true) // Bytes a second
+  wav.setUint16(32, 2, true) // Bytes a sample
+  wav.setUint16(34, 16, true) // Bits a sample
+  text(36, 'data')
+  wav.setUint32(40, bytes, true)
+  // Never clipped: SOUND_PEAK is well under full scale.
+  pcm.forEach((sample, i) => {
+    wav.setInt16(44 + i * 2, Math.round(sample * 0x7fff), true)
+  })
+  return wav.buffer
+}

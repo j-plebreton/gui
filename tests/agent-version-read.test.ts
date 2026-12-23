@@ -55,7 +55,7 @@ unixTest('a version Gui couldn’t read is not too old: the check failed', async
   expect(error).toBeInstanceOf(DetailedError)
   expect(error).not.toBeInstanceOf(TimeoutError)
   expect((error as Error).message).toBe(
-    "Gui couldn't read Muse Code's version, so it didn't start it. It may still be setting itself up. Try again in a moment.",
+    'Gui couldn’t read Muse Code’s version, so it didn’t start it. It may still be setting itself up. Try again in a moment.',
   )
   expect((error as DetailedError).detail).toContain('exited with code 2')
   expect(agentUnavailable(error)).toBe('error')
@@ -74,7 +74,7 @@ unixTest('trying again reads the version again', async () => {
   const path = join(dir, 'later')
   script('later', 'exit 1')
   await expect(requireVersion({ name: 'Muse Code' }, path, MUSE, process.env)).rejects.toThrow(
-    "couldn't read",
+    'couldn’t read',
   )
   script('later', 'echo "Muse Code 1.4.25"')
   await expect(requireVersion({ name: 'Muse Code' }, path, MUSE, process.env)).resolves.toBe(

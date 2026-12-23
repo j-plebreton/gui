@@ -5,7 +5,7 @@ Gui requires a Gui account, made on WorkOS AuthKit with Google, GitHub or email 
 ## Journey
 
 1. Sign in to Gui from the start screen.
-2. For GitHub projects, choose **Connect GitHub** in the start screen's **Clone…** form or in **Settings → GitHub**, and allow Gui in the browser. Cancel and denial leave local projects available.
+2. For GitHub projects, choose **Connect GitHub** in the start screen's **Clone…** form or in **Settings → Connect → GitHub**, and allow Gui in the browser. Cancel and denial leave local projects available.
 3. Gui shows the GitHub name and handle. Product updates are in **Settings → Account**.
 4. **Choose on GitHub** installs Gui on selected repositories. The **Clone…** list reads them again when Gui comes back into focus.
 5. Clone a connected repository from **Clone…** on the start screen, or any repository by its address there with the user's own git credentials.
@@ -20,7 +20,7 @@ The Electron main process stores the device session using secure storage, checks
 
 Repository access is the intersection of the user's access and the installed app's access. Credentials recheck the connected repository ID. The GitHub App asks only for what cloning needs: Contents and Metadata read, and account Email read.
 
-The GitHub name, handle, and verified primary email refresh when GitHub is connected or used to sign in. New accounts with an email start subscribed to product updates, as the terms and privacy page say; people turn them off in **Settings → Account**, and the choice survives repeat sign-in. Email campaigns require a separate provider and authorization. Authorized Cloudflare operators can query opted-in contact fields; there is no public export endpoint.
+The GitHub name, handle, and verified primary email refresh when GitHub is connected or used to sign in. Product updates are off for new accounts until people turn them on in **Settings → Account** (**Email me about new Gui features**), as the terms and privacy page say, and the choice survives repeat sign-in. Email campaigns require a separate provider and authorization. Authorized Cloudflare operators can query opted-in contact fields; there is no public export endpoint.
 
 ## Activation and evidence
 

@@ -116,7 +116,8 @@ export function QueuedMessages({ meta, running }: { meta: ChatMeta; running: boo
       <ul
         data-clip
         aria-label="Queued messages"
-        className="max-h-28 overflow-y-auto scroll-stable py-1"
+        // A slim scrollbar: the rows' controls end 6px in, under the banner's.
+        className="max-h-28 overflow-y-auto scroll-stable scrollbar-slim py-1"
         onDragLeave={(event) => {
           const next = event.relatedTarget
           if (!(next instanceof Node) || !event.currentTarget.contains(next)) setOver(null)
@@ -223,7 +224,7 @@ function QueuedItem({
 
   if (editing) {
     return (
-      <li data-queue-item={item.id} className="flex items-start gap-2 py-1 pr-1 pl-3">
+      <li data-queue-item={item.id} className="flex items-start gap-2 py-1 pl-3">
         <Textarea
           ref={field}
           aria-label={`Edit queued message: ${name}`}
@@ -268,7 +269,7 @@ function QueuedItem({
         if (event.target === event.currentTarget) setFresh(false)
       }}
       className={cn(
-        'group relative flex h-7 items-center gap-2 pr-1 pl-1.5',
+        'group relative flex h-7 items-center gap-2 pl-1.5',
         fresh && 'animate-row-in motion-reduce:animate-row-fade',
         isOver && 'bg-hover',
         isDragging && 'opacity-50',

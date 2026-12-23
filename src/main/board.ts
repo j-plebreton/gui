@@ -182,7 +182,7 @@ export async function createCanvasFolder(path: string, name: string): Promise<st
   const info = await stat(path).catch(() => null)
   if (info && (!info.isDirectory() || (await readdir(path)).length > 0))
     throw new Error(
-      `There's already something called ${basename(path)} there. Choose another name.`,
+      `There’s already something called ${basename(path)} there. Choose another name.`,
     )
   await mkdir(join(path, FRAMES_DIR), { recursive: true })
   await mkdir(join(path, 'assets'), { recursive: true })

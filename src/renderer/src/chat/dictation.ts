@@ -8,7 +8,7 @@ import {
 } from '../../../shared/voice'
 import { failure, Microphone } from '../app/voice-capture'
 import { gui } from '../lib/api'
-import { type Place, placeAt, placeWords } from './dictation-place'
+import { type Place, placeAgain, placeAt, placeWords } from './dictation-place'
 import { caretOffset, draftText } from './draft'
 import { replaceDraftText, setNotice, useChat } from './store'
 
@@ -35,6 +35,8 @@ const set = (state: DictationState) => useDictation.setState({ state })
 interface Writing extends Place {
   id: number
   microphone: Microphone
+  /** The message as it was when the place was found */
+  text: string
 }
 
 let writing: Writing | null = null
@@ -69,7 +71,8 @@ async function start() {
   const { id } = answer
   const { draft } = useChat.getState()
   const microphone = new Microphone(id, (pcm) => gui.dictationAudio(id, pcm))
-  const mine: Writing = { id, microphone, ...placeAt(draftText(draft.doc), caretOffset(draft)) }
+  const text = draftText(draft.doc)
+  const mine: Writing = { id, microphone, text, ...placeAt(text, caretOffset(draft)) }
   writing = mine
   set('listening')
   try {
@@ -103,8 +106,13 @@ function end() {
 /** Writes `heard` where the words go; stops dictating when the message changed there. */
 function write(heard: string) {
   if (!writing) return
-  const text = draftText(useChat.getState().draft.doc)
-  const placed = placeWords(text, writing, heard)
+  const { draft } = useChat.getState()
+  const text = draftText(draft.doc)
+  const caret = caretOffset(draft)
+  // Nothing's written yet, so the place is only a promise: the user may have typed since.
+  const place =
+    writing.written || text === writing.text ? writing : placeAgain(writing.text, text, caret)
+  const placed = place && placeWords(text, place, heard, caret)
   if (!placed) {
     const { id } = writing
     end()
@@ -113,7 +121,7 @@ function write(heard: string) {
   }
   if (placed.written === writing.written) return
   replaceDraftText(placed.text, placed.caret)
-  writing.written = placed.written
+  Object.assign(writing, place, { text: placed.text, written: placed.written })
 }
 
 export function applyDictation(update: DictationUpdate) {
