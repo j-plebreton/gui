@@ -64,8 +64,6 @@ async function start() {
   const answer = await gui
     .startDictation()
     .catch(() => ({ message: 'Dictation didn’t start. Try again.' }))
-  // A message being sent: the words are for the next one, unless main doesn't take it.
-  await new Promise<void>(afterSend)
   if (attempt !== starts) return
   if ('message' in answer) {
     if (answer.message) setNotice(answer.message)
@@ -84,6 +82,10 @@ async function start() {
     ...placeAt(text, caretOffset(draft)),
   }
   writing = mine
+  // A message being sent: the words are for the next one, unless main doesn't take it.
+  afterSend(() => {
+    mine.message = currentMessage()
+  })
   set('listening')
   try {
     await microphone.open()
@@ -134,8 +136,12 @@ function write(heard: string) {
   Object.assign(writing, place, { text: placed.text, written: placed.written })
 }
 
-/** Main's updates, in order: while a message is being sent, they wait for how that went. */
+/**
+ * Main's updates, in order: while a message is being sent, they wait for how that went. When
+ * it's over the microphone closes at once, as main no longer lets it open.
+ */
 export function applyDictation(update: DictationUpdate) {
+  if (update.kind !== 'heard' && writing?.id === update.id) writing.microphone.stop()
   afterSend(() => apply(update))
 }
 
