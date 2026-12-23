@@ -17,8 +17,9 @@ import { messageLeaving, replaceDraftText, setNotice, useChat } from './store'
  * start; with an id back, the microphone opens here and what it hears goes to main. The words
  * come back as they're heard and are written where the caret was, each time over the words
  * written before, so a guess that firms up replaces itself. Another click closes the
- * microphone, and the last words settle into the message. Sending the message ends it at once,
- * and another can't start until that message has left the message box.
+ * microphone, and the last words settle into the message. So does the message box going out of
+ * sight: the chat shrinking to its bubble, or hidden. Sending the message ends it at once, and
+ * another can't start until that message has left the message box.
  */
 
 export type DictationState =
@@ -31,7 +32,28 @@ export type DictationState =
 
 export const useDictation = create<{ state: DictationState }>(() => ({ state: 'off' }))
 
-const set = (state: DictationState) => useDictation.setState({ state })
+/**
+ * How long the button may spin before it gives up, so it never spins for good. Once the
+ * microphone closes, main gives a transcriber that's still loading 60 s, and then 5 s for the
+ * last words (START_MS and SETTLE_MS in main/voice.ts), and says when it's over: this is only
+ * for when it never says so. Starting may wait for the user to allow the microphone.
+ */
+const LONGEST_SPIN_MS = { starting: 60_000, settling: 75_000 }
+const NOT_STARTED = 'Dictation didn’t start. Try again.'
+const NOT_SETTLED = 'Gui didn’t get the last words. Try again.'
+
+let spin: ReturnType<typeof setTimeout> | undefined
+
+function set(state: DictationState) {
+  clearTimeout(spin)
+  useDictation.setState({ state })
+  if (state === 'starting' || state === 'settling')
+    spin = setTimeout(() => {
+      starts++
+      end()
+      setNotice(state === 'starting' ? NOT_STARTED : NOT_SETTLED)
+    }, LONGEST_SPIN_MS[state])
+}
 
 interface Writing extends Place {
   id: number
@@ -60,9 +82,7 @@ export function toggleDictation() {
 async function start() {
   const attempt = ++starts
   set('starting')
-  const answer = await gui
-    .startDictation()
-    .catch(() => ({ message: 'Dictation didn’t start. Try again.' }))
+  const answer = await gui.startDictation().catch(() => ({ message: NOT_STARTED }))
   if (attempt !== starts) {
     // Stopped while main was starting it: main stops listening too.
     if ('id' in answer) gui.stopDictation(answer.id)
@@ -102,6 +122,8 @@ export function stopDictation() {
     set('off')
     return
   }
+  // The last words are already on their way.
+  if (useDictation.getState().state === 'settling') return
   writing.microphone.stop()
   gui.stopDictation(writing.id)
   set('settling')
@@ -149,13 +171,23 @@ export function applyDictation(update: DictationUpdate) {
   else end()
 }
 
-/** Follows dictation's words from main, until the returned function is called. */
+/**
+ * Follows dictation's words from main, until the returned function is called. For as long as
+ * the page is there, not the message box: that isn't mounted while the panel is a bubble, and
+ * the last words, or that it's over, may come then.
+ */
 export function watchDictation() {
-  const stop = gui.onDictation((update) => {
-    if (isDictationUpdate(update)) applyDictation(update)
-  })
+  const stops = [
+    gui.onDictation((update) => {
+      if (isDictationUpdate(update)) applyDictation(update)
+    }),
+    // Nobody can see the chat: it's hidden, or its tab or window is.
+    useChat.subscribe((state, previous) => {
+      if (previous.seen && !state.seen) stopDictation()
+    }),
+  ]
   return () => {
-    stop()
+    for (const stop of stops) stop()
     stopDictation()
   }
 }

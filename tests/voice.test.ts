@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { ChildProcess } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -847,6 +848,41 @@ setTimeout(() => {
     )
     expect((await run(file, { audio: 3200 })).end).toEqual({ kind: 'failed' })
   }, 15_000)
+
+  /** Runs `body` with Node never saying a process exited, as Electron on Windows sometimes doesn't. */
+  async function withoutExits(body: () => Promise<void>) {
+    const { emit } = ChildProcess.prototype
+    ChildProcess.prototype.emit = function (this: ChildProcess, event: string, ...rest: unknown[]) {
+      if (event === 'exit' || event === 'close') return false
+      return Reflect.apply(emit, this, [event, ...rest])
+    } as typeof emit
+    try {
+      await body()
+    } finally {
+      ChildProcess.prototype.emit = emit
+    }
+  }
+
+  test('its output ending is enough, when word of its exit never comes', async () => {
+    const file = await helper(
+      'lost',
+      `say({ ready: true })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => say({ text: 'All of it.', final: true }))`,
+    )
+    await withoutExits(async () => {
+      const { lines, end } = await run(file, { audio: 3200 })
+      expect(lines).toEqual(['ready', { text: 'All of it.', final: true }])
+      expect(end).toEqual({ kind: 'done' })
+    })
+  })
+
+  test('one that crashed failed, when word of its exit never comes', async () => {
+    const file = await helper('lost-crash', 'process.exit(1)')
+    await withoutExits(async () => {
+      expect((await run(file)).end).toEqual({ kind: 'failed' })
+    })
+  })
 
   test('cancelled, nothing more comes from it', async () => {
     const file = await helper('slow', 'say({ ready: true }); setTimeout(() => {}, 5000)')

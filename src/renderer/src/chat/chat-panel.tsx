@@ -49,6 +49,7 @@ import { IconButton, Spinner, TIGHT_HIT_AREA } from '../lib/ui'
 import { WindowControls } from '../lib/window-controls'
 import { ArchivePopover } from './archive'
 import { Composer, ImageDropOverlay, useImageDrop } from './composer'
+import { watchDictation } from './dictation'
 import { Morph } from './morph'
 import { connectShape, currentShape, subscribeShape, useShaping } from './shape'
 import {
@@ -99,6 +100,7 @@ export function ChatPanel() {
   useWindowTooltips()
   useEffect(() => connectChat(), [])
   useEffect(() => connectShape(), [])
+  useEffect(() => watchDictation(), [])
   useEffect(() => answerPermissionKeys(), [])
   const shaping = useShaping()
   const meta = useChat((s) => s.meta)
