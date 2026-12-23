@@ -61,7 +61,7 @@ import {
   removeAttachments,
   removeRecordings,
   replaceDraftText,
-  sendAnswered,
+  sendOver,
   setFollowUp,
   setNotice,
   settleSend,
@@ -252,11 +252,13 @@ export function Composer({
         clips,
         about,
       )
-      setNotice(accepted ? null : 'Gui couldn’t send that message. Try again.')
+      if (!accepted) setNotice('Gui couldn’t send that message. Try again.')
+    } catch (error) {
+      // The draft stays, as when main says no.
+      sendOver(false)
+      throw error
     } finally {
       sending.current = false
-      // It threw: the draft stays, as when main says no.
-      sendAnswered(false)
     }
   }
 

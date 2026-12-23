@@ -6,6 +6,7 @@ import type { DictationStart } from '../src/shared/voice'
 // being written, never the next. Stand-ins for main and the microphone.
 
 const stopped: number[] = []
+const microphones: { stopped: boolean }[] = []
 let ids = 0
 const gui = new Proxy(
   {},
@@ -13,6 +14,8 @@ const gui = new Proxy(
     get(_target, name: string) {
       if (name === 'startDictation') return async (): Promise<DictationStart> => ({ id: ++ids })
       if (name === 'stopDictation') return (id: number) => stopped.push(id)
+      // Read as the icons load, by other tests' files too: this stand-in outlives this one.
+      if (name === 'getSymbols') return () => Promise.resolve({})
       return () => () => {}
     },
   },
@@ -22,6 +25,9 @@ mock.module('../src/renderer/src/app/voice-capture', () => ({
   failure: () => 'failed',
   Microphone: class {
     stopped = false
+    constructor() {
+      microphones.push(this)
+    }
     async open() {}
     stop() {
       this.stopped = true
@@ -38,7 +44,7 @@ Object.assign(globalThis, page)
 const { applyDictation, toggleDictation, useDictation } = await import(
   '../src/renderer/src/chat/dictation'
 )
-const { noteSend, sendAnswered, setDraft, settleSend, useChat } = await import(
+const { noteSend, sendOver, setDraft, setNotice, settleSend, useChat } = await import(
   '../src/renderer/src/chat/store'
 )
 const { draftText } = await import('../src/renderer/src/chat/draft')
@@ -52,10 +58,14 @@ async function listening() {
   expect(state()).toBe('listening')
   return ids
 }
+/** Past the moment (SENT_CLEAR_MS) the message box keeps a message main took */
+const cleared = () => new Promise((resolve) => setTimeout(resolve, 350))
 const hear = (id: number, words: string) =>
   applyDictation({ id, kind: 'heard', text: words, final: false })
 
-afterEach(() => {
+afterEach(async () => {
+  // A message still on its way out goes first.
+  await cleared()
   applyDictation({ id: ids, kind: 'done' })
   stopped.length = 0
   setDraft('')
@@ -75,6 +85,7 @@ describe('dictated words', () => {
     noteSend('Fix this', [])
     settleSend(true, 'Fix this', [])
     setDraft('Also')
+    await cleared()
     hear(id, 'the heading')
     expect(text()).toBe('Also')
     expect(stopped).toEqual([id])
@@ -86,7 +97,7 @@ describe('dictated words', () => {
     setDraft('Fix this')
     noteSend('Fix this', [])
     settleSend(true, 'Fix this', [])
-    setDraft('')
+    await cleared()
     hear(id, 'the heading')
     expect(text()).toBe('')
     expect(state()).toBe('off')
@@ -96,7 +107,7 @@ describe('dictated words', () => {
     for (const refuse of [
       () => settleSend(false, 'Fix this', []),
       // The send threw.
-      () => sendAnswered(false),
+      () => sendOver(false),
     ]) {
       setDraft('Fix this')
       const id = await listening()
@@ -114,15 +125,40 @@ describe('dictated words', () => {
   test('said for the next message while the last is being sent, go in the next', async () => {
     setDraft('Fix this')
     noteSend('Fix this', [])
-    toggleDictation()
-    for (let turn = 0; turn < 5; turn++) await Promise.resolve()
-    expect(state()).toBe('starting')
+    const id = await listening()
+    hear(id, 'the')
     settleSend(true, 'Fix this', [])
-    for (let turn = 0; turn < 5; turn++) await Promise.resolve()
-    expect(state()).toBe('listening')
-    // The message box clears a moment after main takes the message.
-    setDraft('')
-    hear(ids, 'the footer')
+    // The message box clears a moment after main takes the message; the words wait for that.
+    expect(text()).toBe('Fix this')
+    await cleared()
+    expect(text()).toBe('the')
+    hear(id, 'the footer')
     expect(text()).toBe('the footer')
+  })
+
+  test('ended while a message is being sent: the microphone closes, and it says why', async () => {
+    for (const taken of [true, false]) {
+      setDraft('Fix this')
+      setNotice(null)
+      noteSend('Fix this', [])
+      const id = await listening()
+      applyDictation({ id, kind: 'stopped', message: 'Getting the speech model ready.' })
+      expect(microphones.at(-1)?.stopped).toBe(true)
+      settleSend(taken, 'Fix this', [])
+      if (taken) await cleared()
+      expect(state()).toBe('off')
+      expect(useChat.getState().notice).toBe('Getting the speech model ready.')
+    }
+  })
+
+  test('a sent message clears the notice from before it, not a newer one', () => {
+    setNotice('Old')
+    noteSend('Fix this', [])
+    settleSend(true, 'Fix this', [])
+    expect(useChat.getState().notice).toBeNull()
+    noteSend('Fix that', [])
+    setNotice('New')
+    settleSend(true, 'Fix that', [])
+    expect(useChat.getState().notice).toBe('New')
   })
 })
