@@ -40,6 +40,17 @@ describe("whisper's transcript", () => {
     ])
   })
 
+  test('a character split between two tokens comes out whole', () => {
+    const bytes = Buffer.from(' 今日 à', 'utf8').toString('latin1')
+    // Within 日's three bytes, and before the last of à's two, which latin1 reads as a space.
+    const tokens = [bytes.slice(0, 5), bytes.slice(5, 7), bytes.slice(7, -1), bytes.slice(-1)]
+    expect(words(tokens.map((text, i) => token(text, i * 100, i * 100 + 100)))).toEqual([
+      { start: 0, end: 200, text: '今日' },
+      { start: 200, end: 400, text: 'à' },
+    ])
+    expect(segments([{ offsets: { from: 0, to: 400 }, text: bytes }])[0]?.text).toBe('今日 à')
+  })
+
   test('segments are trimmed, and ones that aren’t speech are left out', () => {
     expect(
       segments([
@@ -104,9 +115,9 @@ describe('the audio', () => {
 
 describe('listening', () => {
   /** `ms` of a loud tone: speech, as far as the hearing can tell */
-  const speech = (ms: number) => {
+  const speech = (ms: number, loud = 6000) => {
     const pcm = new Int16Array(samplesOf(ms))
-    for (let i = 0; i < pcm.length; i++) pcm[i] = i % 2 ? 6000 : -6000
+    for (let i = 0; i < pcm.length; i++) pcm[i] = i % 2 ? loud : -loud
     return pcm
   }
   const silence = (ms: number) => new Int16Array(samplesOf(ms))
@@ -173,6 +184,17 @@ describe('listening', () => {
     await play(speech(2000))
     await hearing.step(true)
     expect(said.at(-1)).toEqual({ text: 'word word word word', final: true })
+  })
+
+  test('words shown as a guess settle, though the room’s measure has risen over the speech', async () => {
+    const { said, play } = setUp()
+    await play(silence(2000))
+    // Quiet speech without a pause: soon it's all the room has had, so none of it stands out.
+    await play(speech(15_000, 1000))
+    const guess = said.findIndex((line) => 'final' in line && !line.final)
+    const final = said.find((line, at) => at > guess && 'final' in line && line.final)
+    expect(guess).toBeGreaterThanOrEqual(0)
+    expect(final && 'text' in final ? final.text : '').toStartWith('word word')
   })
 
   test('speech that runs on settles anyway, so each hearing stays short', async () => {

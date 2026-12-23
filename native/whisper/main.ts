@@ -32,10 +32,10 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { availableParallelism, homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
@@ -172,6 +172,13 @@ const binDir = () => join(home(), `whisper-${WHISPER_BUILD}`)
 const exe = (name: string) => join(binDir(), 'Release', `${name}.exe`)
 const modelPath = (pinned: Model) => join(home(), 'models', `ggml-${pinned.name}.bin`)
 
+/**
+ * `file` as whisper.cpp is given it: from the folder it's started in (`home`). It takes its
+ * arguments in the system's code page and reads them as UTF-8, so a path through a user's
+ * folder named José isn't found.
+ */
+const fromHome = (file: string) => relative(home(), file)
+
 /** At most 8 threads: more were slower, measured on a 20-thread i7-12700F. */
 const threads = () => String(Math.max(1, Math.min(8, availableParallelism() - 2)))
 
@@ -183,9 +190,13 @@ interface Language {
   models: (typeof MODELS)['english']
 }
 
+/** Languages Windows and whisper have different codes for: Norwegian Bokmål, Filipino, Javanese */
+const WHISPER_CODES: Record<string, string> = { nb: 'no', fil: 'tl', jv: 'jw' }
+
 function language(requested: string): Language {
   const locale = requested.replace(/_/g, '-')
-  const code = locale.split('-')[0].toLowerCase()
+  const given = locale.split('-')[0].toLowerCase()
+  const code = WHISPER_CODES[given] ?? given
   if (!LANGUAGES.has(code)) fail(`Speech transcription doesn't support ${locale}.`, 4)
   return { locale, code, models: code === 'en' ? MODELS.english : MODELS.other }
 }
@@ -201,9 +212,26 @@ export function prompt(hints: string[]) {
 
 // MARK: Getting whisper.cpp and the models
 
+/** A download untouched this long was cut off (Gui quit), and nothing will finish it. */
+const STALE_MS = 60 * 60_000
+
+/** Removes what downloads that were cut off left behind; one under way is still being written. */
+async function clearStale() {
+  for (const folder of [home(), join(home(), 'models')]) {
+    for (const name of await readdir(folder).catch(() => [])) {
+      if (!/\.(part|zip)$/.test(name)) continue
+      const path = join(folder, name)
+      const info = await stat(path).catch(() => null)
+      if (info && Date.now() - info.mtimeMs > STALE_MS)
+        await rm(path, { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+}
+
 /** Downloads `pinned` to `file`, and puts it there only once its size and SHA-256 check out. */
 async function download(pinned: Pinned, file: string) {
   const part = `${file}.${randomUUID()}.part`
+  await clearStale()
   try {
     const response = await fetch(pinned.url, { redirect: 'follow' })
     if (!response.ok || !response.body)
@@ -228,7 +256,11 @@ async function download(pinned: Pinned, file: string) {
 
 function run(command: string, args: string[]) {
   return new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+    const child = spawn(command, args, {
+      cwd: home(),
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    })
     let stderr = ''
     child.stderr.on('data', (chunk: Buffer) => {
       if (stderr.length < 64 * 1024) stderr += chunk.toString('utf8')
@@ -289,12 +321,13 @@ async function transcribeFile(file: string, lang: Language) {
   try {
     const base = join(out, 'transcript')
     const { code, stderr } = await run(exe('whisper-cli'), [
-      ...['-m', weights, '-f', file, '-l', lang.code, '-t', threads()],
+      ...['-m', fromHome(weights), '-f', fromHome(file), '-l', lang.code, '-t', threads()],
       // Greedy: beam search took 4 s of a 9 s clip's 6 s, for the same words.
-      ...['-bs', '1', '-bo', '1', '--prompt', prompt([]), '-np', '-ojf', '-of', base],
+      ...['-bs', '1', '-bo', '1', '--prompt', prompt([]), '-np', '-ojf'],
+      ...['-of', fromHome(base)],
     ])
     if (code !== 0) fail((lastLine(stderr) || 'whisper-cli failed.').slice(0, 200), 1)
-    const data = JSON.parse(await readFile(`${base}.json`, 'utf8')) as {
+    const data = JSON.parse(await readFile(`${base}.json`, 'latin1')) as {
       transcription?: WhisperSegment[]
     }
     return { locale: lang.locale, segments: segments(data.transcription ?? []) }
@@ -332,10 +365,11 @@ class Server {
     const child = spawn(
       exe('whisper-server'),
       [
-        ...['-m', weights, '-l', lang.code, '-t', threads(), '-bs', '1', '-bo', '1', '-nt'],
+        ...['-m', fromHome(weights), '-l', lang.code, '-t', threads()],
+        ...['-bs', '1', '-bo', '1', '-nt'],
         ...['--host', '127.0.0.1', '--port', String(port)],
       ],
-      { stdio: 'ignore', windowsHide: true },
+      { cwd: home(), stdio: 'ignore', windowsHide: true },
     )
     const server = new Server(child, port)
     let exited = false

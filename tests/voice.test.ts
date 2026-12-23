@@ -823,6 +823,31 @@ setTimeout(() => {}, 30000)`,
     expect((await run(file)).end).toEqual({ kind: 'failed' })
   })
 
+  test('one still starting as the audio ends has time to hear it', async () => {
+    // Past the 5 s the last words have once it hears.
+    const file = await helper(
+      'late',
+      `process.stdin.on('data', () => {})
+setTimeout(() => {
+  say({ ready: true })
+  say({ text: 'Make it blue.', final: true })
+  process.exit(0)
+}, 5300)`,
+    )
+    expect(await run(file, { audio: 3200 })).toEqual({
+      lines: ['ready', { text: 'Make it blue.', final: true }],
+      end: { kind: 'done' },
+    })
+  }, 15_000)
+
+  test('one that was stopped without a word didn’t hear', async () => {
+    const file = await helper(
+      'mute',
+      "say({ ready: true }); process.stdin.on('data', () => {}); setInterval(() => {}, 1000)",
+    )
+    expect((await run(file, { audio: 3200 })).end).toEqual({ kind: 'failed' })
+  }, 15_000)
+
   test('cancelled, nothing more comes from it', async () => {
     const file = await helper('slow', 'say({ ready: true }); setTimeout(() => {}, 5000)')
     const { end } = await run(file, { cancel: true })

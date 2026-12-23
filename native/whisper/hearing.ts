@@ -30,36 +30,46 @@ export interface WhisperSegment {
 /** What whisper writes for no speech: "[BLANK_AUDIO]", "(music)", "[ Silence ]", "*sigh*". */
 const NOT_SPEECH = /^\s*(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*)\s*$/
 
+/**
+ * whisper-cli writes a character split between two tokens as two broken pieces, so its JSON is
+ * read as bytes (latin1), and becomes text only once the tokens are joined.
+ */
+const decoded = (bytes: string) => Buffer.from(bytes, 'latin1').toString('utf8').trim()
+/** Whitespace in those bytes: JavaScript's \s also takes 0xA0, which is part of a character. */
+const SPACE_FIRST = /^[ \t\r\n]/
+
 export const notSpeech = (text: string) => !text.trim() || NOT_SPEECH.test(text)
 
 /**
  * Tokens to words: a token that starts with a space starts a word, and one that doesn't
  * ("aligned" after " mis", or ",") ends the word before it. whisper's own tokens ([_BEG_],
- * [_TT_312]) are left out.
+ * [_TT_312]) are left out. The tokens' text is bytes (`decoded`).
  */
 export function words(tokens: WhisperToken[]): Word[] {
   const out: Word[] = []
   for (const token of tokens) {
     if (!token.text || token.text.startsWith('[_')) continue
     const last = out.at(-1)
-    if (last && !/^\s/.test(token.text)) {
+    if (last && !SPACE_FIRST.test(token.text)) {
       last.text += token.text
       last.end = Math.max(last.end, token.offsets.to)
       continue
     }
-    const text = token.text.trim()
-    if (text) out.push({ start: token.offsets.from, end: token.offsets.to, text })
+    if (/[^ \t\r\n]/.test(token.text))
+      out.push({ start: token.offsets.from, end: token.offsets.to, text: token.text })
   }
-  return out.filter((word) => !notSpeech(word.text))
+  return out
+    .map((word) => ({ ...word, text: decoded(word.text) }))
+    .filter((word) => !notSpeech(word.text))
 }
 
-/** whisper-cli's `-ojf` transcription as Gui's segments, without the ones that aren't speech */
+/** whisper-cli's `-ojf` transcription, read as latin1, as Gui's segments, without the ones that aren't speech */
 export function segments(transcription: WhisperSegment[]): Segment[] {
   return transcription
     .map((segment) => ({
       start: segment.offsets.from,
       end: segment.offsets.to,
-      text: segment.text.trim(),
+      text: decoded(segment.text),
       words: words(segment.tokens ?? []),
     }))
     .filter((segment) => !notSpeech(segment.text))
@@ -245,8 +255,14 @@ export class Hearing {
     const first = speech.indexOf(true)
     const last = speech.lastIndexOf(true)
 
+    // Words shown as a guess settle, even once the room's measure has risen over them.
+    const guessed = this.lastSaid !== null && this.lastSaid !== this.text()
     if (ended) {
-      if (first >= 0) await this.settle(end)
+      if (first >= 0 || guessed) await this.settle(end)
+      return
+    }
+    if (first < 0 && guessed) {
+      await this.settle(end)
       return
     }
     if (first < 0) {

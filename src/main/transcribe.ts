@@ -161,6 +161,18 @@ export function transcriberExitMessage(code: number): string | null {
   return EXIT_MESSAGES[code] ?? null
 }
 
+/** Waits for the speech model that's on its way, unless `signal` stops it. */
+async function modelReady(signal: AbortSignal) {
+  if (!preparing || signal.aborted) return
+  let stop = () => {}
+  const stopped = new Promise<void>((resolve) => {
+    stop = resolve
+    signal.addEventListener('abort', stop, { once: true })
+  })
+  await Promise.race([preparing, stopped])
+  signal.removeEventListener('abort', stop)
+}
+
 export async function transcribe(
   file: string,
   signal: AbortSignal,
@@ -168,6 +180,9 @@ export async function transcribe(
 ): Promise<Transcript> {
   const unavailable = transcriptionUnavailable()
   if (unavailable) throw new TranscribeError(unavailable)
+  // Not a second download of it, within the time that's meant for the words.
+  await modelReady(signal)
+  if (signal.aborted) throw new TranscribeError('Transcription stopped.')
   const { stdout, stderr, code } = await new Promise<{
     stdout: string
     stderr: string

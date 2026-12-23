@@ -8,7 +8,13 @@ import { IS_WINDOWS } from '../src/shared/platform'
 
 const root = resolve(import.meta.dirname, '..')
 mock.module('electron', () => ({
-  app: { isPackaged: false, getAppPath: () => root, getPath: () => tmpdir() },
+  app: {
+    isPackaged: false,
+    getAppPath: () => root,
+    getPath: () => tmpdir(),
+    once: () => {},
+    off: () => {},
+  },
   protocol: { registerSchemesAsPrivileged: () => {}, handle: () => {} },
   nativeImage: { createFromDataURL: () => ({ isEmpty: () => true }) },
 }))
@@ -18,8 +24,13 @@ system.getSystemVersion ??= () =>
   process.platform === 'darwin'
     ? execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()
     : '0'
-const { transcribe, transcriberExitMessage, transcriberPath, transcriptionUnavailable } =
-  await import('../src/main/transcribe')
+const {
+  prepareTranscription,
+  transcribe,
+  transcriberExitMessage,
+  transcriberPath,
+  transcriptionUnavailable,
+} = await import('../src/main/transcribe')
 
 const dir = await mkdtemp(join(tmpdir(), 'gui-transcribe-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
@@ -73,6 +84,26 @@ describe.skipIf(!available)('transcribe', () => {
       await expect(
         transcribe('in.wav', new AbortController().signal, join(dir, missing)),
       ).rejects.toThrow('The transcriber is missing from this copy of Gui.')
+  })
+
+  test('waits for the speech model that’s on its way, and stops waiting when asked', async () => {
+    const here = JSON.stringify(join(dir, 'model'))
+    const getting = await helper(
+      'getting',
+      `setTimeout(() => require('node:fs').writeFileSync(${here}, ''), 400)`,
+    )
+    const needs = await helper(
+      'needs',
+      `if (!require('node:fs').existsSync(${here})) process.exit(1)
+process.stdout.write('{"locale":"en-US","segments":[]}')`,
+    )
+    const model = prepareTranscription(getting)
+    const abort = new AbortController()
+    const stopped = transcribe('in.wav', abort.signal, needs)
+    abort.abort()
+    await expect(stopped).rejects.toThrow('Transcription stopped.')
+    expect((await transcribe('in.wav', new AbortController().signal, needs)).segments).toEqual([])
+    expect(await model).toBe(true)
   })
 
   test('stops when asked', async () => {
