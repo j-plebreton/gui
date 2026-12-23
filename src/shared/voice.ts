@@ -1,4 +1,5 @@
 import { MAX_VOICE_LINE_BYTES, MAX_VOICE_OUTPUT_BYTES, MAX_VOICE_TEXT_CHARS } from './bounded'
+import { IS_WINDOWS } from './platform'
 
 /**
  * Voice mode: a comment said aloud at the page instead of typed, heard on this computer by
@@ -94,6 +95,42 @@ export interface VoiceCapture {
 export interface VoiceCaptureFailure {
   hold: number
   reason: 'denied' | 'missing' | 'failed'
+}
+
+/** When the system won't let Gui have the microphone: where to turn it on */
+export const MICROPHONE_OFF = IS_WINDOWS
+  ? 'Gui can’t use the microphone. Turn on “Let desktop apps access your microphone” in Settings → Privacy & security → Microphone.'
+  : 'Gui can’t use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.'
+export const NO_MICROPHONE = 'Gui can’t find a microphone.'
+export const MICROPHONE_FAILED = 'The microphone didn’t start. Try again.'
+
+/**
+ * Dictation: the message box's microphone button (main/dictation.ts). Main starts a
+ * transcriber for the chat page that asked and says whether it may listen; the page opens the
+ * microphone and sends what it hears, and the words come back as they're heard.
+ */
+export type DictationStart =
+  /** Listening: the page opens the microphone and sends its audio as `id`. */
+  | { id: number }
+  /** It can't listen now, and why (the speech model on its way, the microphone off) */
+  | { message: string }
+
+export type DictationUpdate =
+  /** Everything heard so far; `final` once that much has settled */
+  | { id: number; kind: 'heard'; text: string; final: boolean }
+  /** All the words are in. */
+  | { id: number; kind: 'done' }
+  /** It stopped hearing, and why */
+  | { id: number; kind: 'stopped'; message: string }
+
+export function isDictationUpdate(value: unknown): value is DictationUpdate {
+  if (!value || typeof value !== 'object') return false
+  const update = value as Record<string, unknown>
+  if (typeof update.id !== 'number') return false
+  if (update.kind === 'heard')
+    return typeof update.text === 'string' && typeof update.final === 'boolean'
+  if (update.kind === 'stopped') return typeof update.message === 'string'
+  return update.kind === 'done'
 }
 
 export function isVoiceCaptureFailure(value: unknown): value is VoiceCaptureFailure {

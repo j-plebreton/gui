@@ -55,6 +55,7 @@ export interface AllIpcRequests {
   [Invoke.recordingVideo]: Contract<'saveRecordingVideo'>
   [Invoke.finishRecording]: Contract<'finishRecording'>
   [Invoke.prepareNarration]: Contract<'prepareNarration'>
+  [Invoke.startDictation]: Contract<'startDictation'>
   [Invoke.discardRecording]: Contract<'discardRecording'>
   [Invoke.getSettings]: Contract<'getSettings'>
   [Invoke.saveCustomAgent]: Contract<'saveCustomAgent'>

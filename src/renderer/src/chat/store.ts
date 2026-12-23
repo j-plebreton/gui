@@ -518,6 +518,29 @@ const SENT_WINDOW_MS = 3000
 /** How long main's answer waits for the turn before the composer clears without the rise. */
 const SENT_CLEAR_MS = 300
 
+/** Which message is being written: it changes once one is sent and gone from the message box. */
+let messagesSent = 0
+export const currentMessage = () => messagesSent
+/** What waits for the message being sent to be gone, or refused; null when none is */
+let unanswered: (() => void)[] | null = null
+/** What the notice said as the message was sent: taken, that's done with, but not a newer one. */
+let noticeAtSend: string | null = null
+
+/** Runs `run` once it's known which message is being written: now, unless one is being sent. */
+export function afterSend(run: () => void) {
+  if (unanswered) unanswered.push(run)
+  else run()
+}
+
+/** The message being sent is gone from the message box (`taken`), or main didn't take it. */
+export function sendOver(taken: boolean) {
+  if (!unanswered) return
+  const waiting = unanswered
+  unanswered = null
+  if (taken) messagesSent++
+  for (const run of waiting) run()
+}
+
 /**
  * The composer is sending `text` with the draft images `images` and the picks `picks` (by id):
  * when main's turn or queued message for it arrives, it rises out of the composer as the
@@ -530,6 +553,8 @@ export function noteSend(
   recordings: string[] = [],
   followUp: string | null = null,
 ) {
+  unanswered ??= []
+  noticeAtSend = useChat.getState().notice
   sent = { prompt: text, images, picks, recordings, followUp, at: performance.now() }
   sendingWith(picks)
 }
@@ -547,7 +572,9 @@ export function settleSend(
   followUp: string | null = null,
 ) {
   const pending = sent
+  if (accepted && useChat.getState().notice === noticeAtSend) setNotice(null)
   if (!accepted) {
+    sendOver(false)
     if (pending?.fallback) clearTimeout(pending.fallback)
     sent = null
     sentDone()
@@ -591,6 +618,7 @@ function clearSent(
   if (followUp && useChat.getState().followUp === followUp) setFollowUp(null)
   removeAttachments(images)
   removeRecordings(recordings)
+  sendOver(true)
   sentDone()
   flushUnsent()
 }

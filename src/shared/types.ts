@@ -1,6 +1,7 @@
 import type { BoardCamera, BoardFrameLayout, BoardSection } from './board'
 import type { DeviceKind, DeviceState, PreviewTarget } from './device'
 import type { ShortcutId } from './shortcuts'
+import type { GuiSound, SoundChoice } from './sounds'
 
 /** A built-in agent's id, or `custom:<name>` for one the user added in agents.json */
 export type AgentId = string
@@ -1830,6 +1831,10 @@ export interface SettingsState {
   notifyWhenDone: boolean
   /** Soft synthesized chimes when an agent finishes, asks for input, or stops with an error */
   soundEffects: boolean
+  /** How loud the chimes play, 0..1 */
+  soundVolume: number
+  /** The chime for each moment, or none */
+  soundChoices: Record<GuiSound, SoundChoice>
   /** Agents outside Gui may use its tools (main/outside-agents.ts) */
   outsideAgents: OutsideAgentsState
   /** The `gui` shell command and open-in-gui agent skill (main/cli-install.ts) */
