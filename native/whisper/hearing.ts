@@ -276,9 +276,10 @@ export class Hearing {
     const quietMs = (speech.length - 1 - last) * FRAME_MS
     if (quietMs >= PAUSE_MS) {
       // The pause's start, and a little after the last word for its end. When a guess shown
-      // heard further than that, softer words may follow the loud ones: all of it settles.
+      // heard further than that, softer words may follow the loud ones: what it heard settles.
+      // Not what came since, which may be the start of the next words.
       const pause = this.from + (last + 1) * FRAME + samplesOf(LEAD_MS)
-      await this.settle(guessed && this.heardTo > pause ? end : Math.min(end, pause))
+      await this.settle(Math.min(end, guessed ? Math.max(pause, this.heardTo) : pause))
       return
     }
     if (msOf(end - this.from) >= LONGEST_MS) {

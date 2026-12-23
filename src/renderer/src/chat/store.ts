@@ -518,9 +518,26 @@ const SENT_WINDOW_MS = 3000
 /** How long main's answer waits for the turn before the composer clears without the rise. */
 const SENT_CLEAR_MS = 300
 
-/** Which message is being written: it changes as one is sent, whatever's typed next. */
+/** Which message is being written: it changes once main takes one, whatever's typed next. */
 let messagesSent = 0
 export const currentMessage = () => messagesSent
+/** What waits to know whether main takes the message being sent; null when none is */
+let unanswered: (() => void)[] | null = null
+
+/** Runs `run` once it's known which message is being written: now, unless one is being sent. */
+export function afterSend(run: () => void) {
+  if (unanswered) unanswered.push(run)
+  else run()
+}
+
+/** Main took the message being sent, or didn't. The first answer counts. */
+export function sendAnswered(taken: boolean) {
+  if (!unanswered) return
+  const waiting = unanswered
+  unanswered = null
+  if (taken) messagesSent++
+  for (const run of waiting) run()
+}
 
 /**
  * The composer is sending `text` with the draft images `images` and the picks `picks` (by id):
@@ -534,7 +551,7 @@ export function noteSend(
   recordings: string[] = [],
   followUp: string | null = null,
 ) {
-  messagesSent++
+  unanswered ??= []
   sent = { prompt: text, images, picks, recordings, followUp, at: performance.now() }
   sendingWith(picks)
 }
@@ -551,6 +568,7 @@ export function settleSend(
   recordings: string[] = [],
   followUp: string | null = null,
 ) {
+  sendAnswered(accepted)
   const pending = sent
   if (!accepted) {
     if (pending?.fallback) clearTimeout(pending.fallback)
@@ -580,7 +598,10 @@ function takeSent(prompt: string) {
     (sent.prompt === prompt || sent.prompt === '')
   const taken = match ? sent : null
   if (taken?.fallback) clearTimeout(taken.fallback)
-  if (match) sent = null
+  if (match) {
+    sent = null
+    sendAnswered(true)
+  }
   return taken
 }
 
