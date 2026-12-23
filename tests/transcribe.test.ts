@@ -86,6 +86,21 @@ describe.skipIf(!available)('transcribe', () => {
       ).rejects.toThrow('The transcriber is missing from this copy of Gui.')
   })
 
+  test('doesn’t wait for the listening model once the one for files is here', async () => {
+    const getting = await helper(
+      'getting-more',
+      `process.stdout.write('{"file":true}\\n'); setTimeout(() => process.exit(1), 3000)`,
+    )
+    const quick = await helper('quick', `process.stdout.write('{"locale":"en-US","segments":[]}')`)
+    let over = false
+    const model = prepareTranscription(getting).then(() => {
+      over = true
+    })
+    await transcribe('in.wav', new AbortController().signal, quick)
+    expect(over).toBe(false)
+    await model
+  })
+
   test('waits for the speech model that’s on its way, and stops waiting when asked', async () => {
     const here = JSON.stringify(join(dir, 'model'))
     const getting = await helper(

@@ -197,6 +197,18 @@ describe('listening', () => {
     expect(final && 'text' in final ? final.text : '').toStartWith('word word')
   })
 
+  test('softer words shown after loud ones settle with them', async () => {
+    const { said, play } = setUp()
+    await play(silence(2000))
+    await play(speech(2000, 4000))
+    await play(speech(9000, 1000))
+    const count = (line?: Heard) => (line && 'text' in line ? line.text.split(' ').length : 0)
+    const guess = Math.max(...said.filter((line) => 'final' in line && !line.final).map(count))
+    const final = said.find((line) => 'final' in line && line.final)
+    expect(guess).toBeGreaterThan(5)
+    expect(count(final)).toBeGreaterThanOrEqual(guess)
+  })
+
   test('speech that runs on settles anyway, so each hearing stays short', async () => {
     const { said, heard, play } = setUp()
     await play(speech(LONGEST_MS + 2 * HEAR_EVERY_MS))
