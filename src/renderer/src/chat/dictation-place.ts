@@ -14,14 +14,6 @@ export function placeAt(text: string, caret: number): Place {
 }
 
 /**
- * Where the first words go when the message changed from `was` while they were on their way:
- * where the caret is now; null when it was cleared, as they were for what's gone.
- */
-export function placeAgain(was: string, text: string, caret: number): Place | null {
-  return was && !text ? null : placeAt(text, caret)
-}
-
-/**
  * `text` with `heard` (everything heard so far) written at `place`, over what was written
  * there before, and where the caret goes: after the words when it was there (or in them), else
  * where the user has it (`caret`; -1 a range), as they may be typing past them; null when the

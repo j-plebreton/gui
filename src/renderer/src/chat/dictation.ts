@@ -8,9 +8,9 @@ import {
 } from '../../../shared/voice'
 import { failure, Microphone } from '../app/voice-capture'
 import { gui } from '../lib/api'
-import { type Place, placeAgain, placeAt, placeWords } from './dictation-place'
+import { type Place, placeAt, placeWords } from './dictation-place'
 import { caretOffset, draftText } from './draft'
-import { currentMessage, replaceDraftText, setNotice, useChat } from './store'
+import { afterSend, currentMessage, replaceDraftText, setNotice, useChat } from './store'
 
 /**
  * Dictation: the message box's microphone button (main/dictation.ts). A click asks main to
@@ -64,6 +64,8 @@ async function start() {
   const answer = await gui
     .startDictation()
     .catch(() => ({ message: 'Dictation didn’t start. Try again.' }))
+  // A message being sent: the words are for the next one, unless main doesn't take it.
+  await new Promise<void>(afterSend)
   if (attempt !== starts) return
   if ('message' in answer) {
     if (answer.message) setNotice(answer.message)
@@ -118,10 +120,9 @@ function write(heard: string) {
   const text = draftText(draft.doc)
   const caret = caretOffset(draft)
   // Nothing's written yet, so the place is only a promise: the user may have typed since.
-  const place =
-    writing.written || text === writing.text ? writing : placeAgain(writing.text, text, caret)
+  const place = writing.written || text === writing.text ? writing : placeAt(text, caret)
   const sent = writing.message !== currentMessage()
-  const placed = !sent && place && placeWords(text, place, heard, caret)
+  const placed = !sent && placeWords(text, place, heard, caret)
   if (!placed) {
     const { id } = writing
     end()
@@ -133,7 +134,12 @@ function write(heard: string) {
   Object.assign(writing, place, { text: placed.text, written: placed.written })
 }
 
+/** Main's updates, in order: while a message is being sent, they wait for how that went. */
 export function applyDictation(update: DictationUpdate) {
+  afterSend(() => apply(update))
+}
+
+function apply(update: DictationUpdate) {
   // Why it stopped, or that the speech model is ready, even after it's over.
   if (update.kind === 'stopped' && update.message) setNotice(update.message)
   if (writing?.id !== update.id) return

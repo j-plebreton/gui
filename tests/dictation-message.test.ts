@@ -38,7 +38,9 @@ Object.assign(globalThis, page)
 const { applyDictation, toggleDictation, useDictation } = await import(
   '../src/renderer/src/chat/dictation'
 )
-const { noteSend, setDraft, useChat } = await import('../src/renderer/src/chat/store')
+const { noteSend, sendAnswered, setDraft, settleSend, useChat } = await import(
+  '../src/renderer/src/chat/store'
+)
 const { draftText } = await import('../src/renderer/src/chat/draft')
 for (const name of Object.keys(page)) Reflect.deleteProperty(globalThis, name)
 
@@ -71,6 +73,7 @@ describe('dictated words', () => {
     setDraft('Fix this')
     const id = await listening()
     noteSend('Fix this', [])
+    settleSend(true, 'Fix this', [])
     setDraft('Also')
     hear(id, 'the heading')
     expect(text()).toBe('Also')
@@ -82,9 +85,44 @@ describe('dictated words', () => {
     const id = await listening()
     setDraft('Fix this')
     noteSend('Fix this', [])
+    settleSend(true, 'Fix this', [])
     setDraft('')
     hear(id, 'the heading')
     expect(text()).toBe('')
     expect(state()).toBe('off')
+  })
+
+  test('wait while a message is being sent, and go in it when main doesn’t take it', async () => {
+    for (const refuse of [
+      () => settleSend(false, 'Fix this', []),
+      // The send threw.
+      () => sendAnswered(false),
+    ]) {
+      setDraft('Fix this')
+      const id = await listening()
+      noteSend('Fix this', [])
+      hear(id, 'the heading')
+      applyDictation({ id, kind: 'done' })
+      expect(text()).toBe('Fix this')
+      refuse()
+      expect(text()).toBe('Fix this the heading')
+      expect(state()).toBe('off')
+    }
+    expect(stopped).toEqual([])
+  })
+
+  test('said for the next message while the last is being sent, go in the next', async () => {
+    setDraft('Fix this')
+    noteSend('Fix this', [])
+    toggleDictation()
+    for (let turn = 0; turn < 5; turn++) await Promise.resolve()
+    expect(state()).toBe('starting')
+    settleSend(true, 'Fix this', [])
+    for (let turn = 0; turn < 5; turn++) await Promise.resolve()
+    expect(state()).toBe('listening')
+    // The message box clears a moment after main takes the message.
+    setDraft('')
+    hear(ids, 'the footer')
+    expect(text()).toBe('the footer')
   })
 })

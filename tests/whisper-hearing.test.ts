@@ -209,6 +209,20 @@ describe('listening', () => {
     expect(count(final)).toBeGreaterThanOrEqual(guess)
   })
 
+  test('a pause leaves the soft start of the next words for them', async () => {
+    const { said, play } = setUp()
+    await play(silence(900))
+    await play(speech(900))
+    // Heard again well into the pause, then the next words begin too softly to count yet.
+    await play(silence(500))
+    const start = new Int16Array(samplesOf(900))
+    start.set(speech(400, 200), samplesOf(500))
+    await play(start)
+    expect(said.at(-1)).toEqual({ text: 'word', final: true })
+    await play(speech(600))
+    expect(said.at(-1)).toEqual({ text: 'word word word', final: false })
+  })
+
   test('speech that runs on settles anyway, so each hearing stays short', async () => {
     const { said, heard, play } = setUp()
     await play(speech(LONGEST_MS + 2 * HEAR_EVERY_MS))

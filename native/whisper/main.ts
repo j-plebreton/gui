@@ -10,8 +10,9 @@
 //   gui-transcribe --listen [--locale en-US] [--hint words]...
 //
 // --prepare downloads whisper.cpp and the language's models, if they aren't here yet. It
-// prints { "file": true } once a file can be transcribed, while the listening model may still come. A file downloads them too, if it must. --listen never downloads: without
-// them it exits 5 at once. Each download is pinned, and checked against its SHA-256.
+// prints { "file": true } once a file can be transcribed, while the listening model may still
+// come. A file downloads them too, if it must. --listen never downloads: without them it exits
+// 5 at once. Each download is pinned, and checked against its SHA-256.
 //
 // A file prints one JSON object to stdout:
 //   { "locale": "en-US", "segments": [{ "start": ms, "end": ms, "text": "…",

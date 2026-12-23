@@ -61,6 +61,7 @@ import {
   removeAttachments,
   removeRecordings,
   replaceDraftText,
+  sendAnswered,
   setFollowUp,
   setNotice,
   settleSend,
@@ -254,6 +255,8 @@ export function Composer({
       setNotice(accepted ? null : 'Gui couldn’t send that message. Try again.')
     } finally {
       sending.current = false
+      // It threw: the draft stays, as when main says no.
+      sendAnswered(false)
     }
   }
 

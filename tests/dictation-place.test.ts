@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { placeAgain, placeAt, placeWords } from '../src/renderer/src/chat/dictation-place'
+import { placeAt, placeWords } from '../src/renderer/src/chat/dictation-place'
 
 // Where dictation's words go in the message (src/renderer/src/chat/dictation-place.ts).
 
@@ -38,12 +38,6 @@ describe('dictated words', () => {
     const second = { at: 8, written: 'big', gap: '' }
     expect(placeWords('Make it big', second, 'bigger', 2)?.caret).toBe(2)
     expect(placeWords('Make it big', second, 'bigger', 11)?.caret).toBe(14)
-  })
-
-  test('go where the caret is now when the message changed before the first of them', () => {
-    expect(placeAgain('', 'Hello', 5)).toEqual({ at: 5, written: '', gap: ' ' })
-    // Sent or cleared: they aren't for the next message.
-    expect(placeAgain('Fix this', '', 0)).toBeNull()
   })
 
   test('are not written into a message that changed where they were', () => {
