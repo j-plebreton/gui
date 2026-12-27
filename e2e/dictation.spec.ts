@@ -1,6 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { waitFor } from './helpers/env'
+import type { GuiSession, LaunchOptions } from './helpers/session'
 import { expect, test } from './helpers/test'
 
 // Dictation (chat/dictation.ts, main/dictation.ts): the message box's microphone button. A
@@ -57,6 +59,31 @@ function toneWav(path: string) {
   writeFileSync(path, out)
 }
 
+type Launch = (options: LaunchOptions) => Promise<GuiSession>
+
+/** Launches with `stub` for the transcriber and a tone for the microphone. */
+async function dictating(
+  launch: Launch,
+  stub: string,
+  run: (session: GuiSession) => Promise<void>,
+) {
+  const doors = mkdtempSync(join(tmpdir(), 'gui-dictation-e2e-'))
+  try {
+    const helper = join(doors, 'gui-transcribe.js')
+    writeFileSync(helper, stub)
+    const wav = join(doors, 'voice.wav')
+    toneWav(wav)
+    await run(
+      await launch({
+        fixture: 'vite',
+        env: { GUI_E2E_VOICE_HELPER: helper, GUI_E2E_VOICE_AUDIO: wav },
+      }),
+    )
+  } finally {
+    rmSync(doors, { recursive: true, force: true })
+  }
+}
+
 test('Dictation: words said go into the message where the caret is, and settle when it stops', async ({
   launch,
 }) => {
@@ -92,5 +119,51 @@ test('Dictation: words said go into the message where the caret is, and settle w
     await expect(dictate).toHaveAttribute('aria-pressed', 'false')
   } finally {
     rmSync(doors, { recursive: true, force: true })
+  }
+})
+
+const button = (session: GuiSession, name: string) =>
+  session.chat.getByRole('button', { name, exact: true })
+
+/** Starts dictating, and waits for the first words. */
+async function dictate(session: GuiSession) {
+  await button(session, 'Dictate').click()
+  await expect(button(session, 'Stop dictating')).toHaveAttribute('aria-pressed', 'true')
+  await expect(session.chat.getByRole('textbox', { name: /^Message / })).toHaveText(
+    /Make the heading/,
+  )
+}
+
+const sendDraft = (session: GuiSession) =>
+  session.chat
+    .locator('form:has([data-composer])')
+    .evaluate((form) => (form as HTMLFormElement).requestSubmit())
+
+test('Dictation: sending the message ends it, and its last words stay out of the next', async ({
+  launch,
+}) => {
+  const notes = mkdtempSync(join(tmpdir(), 'gui-dictation-e2e-'))
+  const said = join(notes, 'said')
+  // It leaves a file once it has said its last words, as the microphone closes.
+  const stub = `${STUB}
+process.stdin.on('end', () => require('node:fs').writeFileSync(${JSON.stringify(said)}, ''))
+`
+  try {
+    await dictating(launch, stub, async (session) => {
+      await session.waitForPreview()
+      const box = session.chat.getByRole('textbox', { name: /^Message / })
+      await dictate(session)
+      await sendDraft(session)
+      await expect(button(session, 'Dictate')).toHaveAttribute('aria-pressed', 'false')
+      await expect(box).toHaveText('')
+      await waitFor(() => existsSync(said), 'the last words')
+      await box.pressSequentially('Next')
+      await expect(box).toHaveText('Next')
+      // And the button dictates into the next message.
+      await dictate(session)
+      await expect(box).toHaveText('Next Make the heading')
+    })
+  } finally {
+    rmSync(notes, { recursive: true, force: true })
   }
 })

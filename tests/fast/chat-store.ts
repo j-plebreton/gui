@@ -268,7 +268,7 @@ say('onRecordingUpdate', { id: 'clip', narration: { status: 'done', text: 'other
 assert.equal(serializeDraft(useChat.getState().draft.doc).text, '[Image 1] make it blue')
 // The page loads again (it froze or crashed): the message is as it was, its pick, picture and
 // clip in place.
-const { applyDraft, noteSend, setFollowUp, settleSend } = await import(
+const { applyDraft, messageLeaving, noteSend, setFollowUp, settleSend } = await import(
   '../../src/renderer/src/chat/store'
 )
 const { createDraft } = await import('../../src/renderer/src/chat/draft')
@@ -388,12 +388,22 @@ noteSend('Compare [Image 1]', [])
 publishTurn(quick)
 settleSend(true, 'Compare [Image 1]', [])
 publishTurn({ ...quick, status: 'cancelled', stoppedByUser: true })
-// The rise has begun and holds both updates.
+// The rise has begun and holds both updates: the message is still in the box.
+assert.equal(messageLeaving(), true)
 assert.equal(useChat.getState().turnsById['stop-quick'], undefined)
 applyTransition()
+assert.equal(messageLeaving(), false)
 assert.equal(useChat.getState().turnsById['stop-quick']?.status, 'cancelled')
 assert.equal(message().text, 'Compare')
 media.matches = true
+
+// Main took a message, and the chat is reset before it left the box: it isn't leaving any more,
+// so the microphone button works again (dictation.ts).
+noteSend('Compare', [])
+settleSend(true, 'Compare', [])
+assert.equal(messageLeaving(), true)
+emit('onChatReset', { meta, turns: [], revisions: {} })
+assert.equal(messageLeaving(), false)
 
 disconnectAgain()
 await new Promise((resolve) => setTimeout(resolve, 280))
