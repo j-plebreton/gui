@@ -45,7 +45,7 @@ import {
 import { AgentSetup, shouldShowAgentSetup } from './agent-setup'
 import { AutoToggle } from './auto-toggle'
 import { useCommandMenu } from './command-menu'
-import { toggleDictation, useDictation, watchDictation } from './dictation'
+import { endDictation, toggleDictation, useDictation, watchDictation } from './dictation'
 import { caretOffset, draftText, inTextOrder, serializeDraft } from './draft'
 import { imageFiles, sentAsset } from './images'
 import { ModelButton } from './model-picker'
@@ -61,7 +61,6 @@ import {
   removeAttachments,
   removeRecordings,
   replaceDraftText,
-  sendOver,
   setFollowUp,
   setNotice,
   settleSend,
@@ -219,6 +218,7 @@ export function Composer({
   const submit = async (event?: FormEvent, steer = false) => {
     event?.preventDefault()
     if (!canSend || sending.current) return
+    endDictation()
     // Pieces are numbered in the order the message names them, and the images go in that order
     // (main has the picks in it already: they follow their markers).
     const { text: message, order } = serializeDraft(draft.doc)
@@ -252,10 +252,10 @@ export function Composer({
         clips,
         about,
       )
-      if (!accepted) setNotice('Gui couldn’t send that message. Try again.')
+      setNotice(accepted ? null : 'Gui couldn’t send that message. Try again.')
     } catch (error) {
       // The draft stays, as when main says no.
-      sendOver(false)
+      settleSend(false, message, [])
       throw error
     } finally {
       sending.current = false
@@ -510,7 +510,7 @@ export function Composer({
               activeTone="accent"
               loading={dictation === 'starting' || dictation === 'settling'}
               onClick={() => {
-                toggleDictation()
+                if (!sending.current) toggleDictation()
                 input.current?.focus({ preventScroll: true })
               }}
             />
