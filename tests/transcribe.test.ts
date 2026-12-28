@@ -25,6 +25,7 @@ system.getSystemVersion ??= () =>
     ? execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()
     : '0'
 const {
+  modelMissing,
   prepareTranscription,
   transcribe,
   transcriberExitMessage,
@@ -134,6 +135,14 @@ process.stdout.write('{"locale":"en-US","segments":[]}')`,
     await expect(stopped).rejects.toThrow('Transcription stopped.')
     expect((await transcribe('in.wav', new AbortController().signal, needs)).segments).toEqual([])
     expect(await model).toBe(true)
+  })
+
+  test('gets the model again when the transcriber turns out not to have it', async () => {
+    const gone = await helper('gone', 'process.exit(1)')
+    // It's here, as the test before got it: nothing runs.
+    expect(await prepareTranscription(gone)).toBe(true)
+    modelMissing()
+    expect(await prepareTranscription(gone)).toBe(false)
   })
 
   test('stops when asked', async () => {

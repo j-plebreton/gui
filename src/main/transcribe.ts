@@ -104,8 +104,13 @@ export function transcriptionUnavailable(): string | null {
   return null
 }
 
-/** The model download can be large; the helper gives up rather than run on. */
-const PREPARE_TIMEOUT_MS = 15 * 60_000
+/**
+ * The model download can be large; the helper gives up rather than run on. whisper.cpp's gives
+ * up by itself once nothing more comes, so a slow connection has the time it takes.
+ */
+const PREPARE_TIMEOUT_MS = IS_WINDOWS ? 3 * 60 * 60_000 : 15 * 60_000
+/** A clip waits this long for the model, as its message can't be sent meanwhile. */
+const CLIP_WAIT_MS = 15 * 60_000
 let preparing: Promise<boolean> | null = null
 let prepared = false
 /** While it's `preparing`: resolves once a file can be transcribed, or it ended. */
@@ -170,16 +175,28 @@ export function transcriberExitMessage(code: number): string | null {
   return EXIT_MESSAGES[code] ?? null
 }
 
+/** The transcriber had no speech model after all: the next `prepareTranscription` gets it. */
+export function modelMissing() {
+  prepared = false
+}
+
 /** Waits for a file's speech model that's on its way, unless `signal` stops it. */
 async function modelReady(signal: AbortSignal) {
   if (!preparing || signal.aborted) return
+  let late = false
   let stop = () => {}
   const stopped = new Promise<void>((resolve) => {
     stop = resolve
     signal.addEventListener('abort', stop, { once: true })
   })
+  const timer = setTimeout(() => {
+    late = true
+    stop()
+  }, CLIP_WAIT_MS)
   await Promise.race([fileReady, stopped])
+  clearTimeout(timer)
   signal.removeEventListener('abort', stop)
+  if (late) throw new TranscribeError('The speech model is still downloading.')
 }
 
 export async function transcribe(

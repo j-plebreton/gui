@@ -20,6 +20,7 @@ import {
 } from '../shared/voice'
 import { type ChildProcess, endInput, writeInput } from './process'
 import {
+  modelMissing,
   prepareTranscription,
   spawnTranscriber,
   TRANSCRIBER_MISSING,
@@ -242,6 +243,7 @@ export function listen(
       return
     }
     if (code === 5) {
+      modelMissing()
       end({ kind: 'model' })
       return
     }
