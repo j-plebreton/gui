@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { ChildProcess } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -847,6 +848,84 @@ setTimeout(() => {
     )
     expect((await run(file, { audio: 3200 })).end).toEqual({ kind: 'failed' })
   }, 15_000)
+
+  /** Runs `body` with Node never saying a process exited, as Electron on Windows sometimes doesn't. */
+  async function withoutExits(body: () => Promise<void>) {
+    const { emit } = ChildProcess.prototype
+    ChildProcess.prototype.emit = function (this: ChildProcess, event: string, ...rest: unknown[]) {
+      if (event === 'exit' || event === 'close') return false
+      return Reflect.apply(emit, this, [event, ...rest])
+    } as typeof emit
+    try {
+      await body()
+    } finally {
+      ChildProcess.prototype.emit = emit
+    }
+  }
+
+  test('its output ending is enough, when word of its exit never comes', async () => {
+    const file = await helper(
+      'lost',
+      `say({ ready: true })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => say({ text: 'All of it.', final: true }))`,
+    )
+    await withoutExits(async () => {
+      const { lines, end } = await run(file, { audio: 3200 })
+      expect(lines).toEqual(['ready', { text: 'All of it.', final: true }])
+      expect(end).toEqual({ kind: 'done' })
+    })
+  })
+
+  test('one that crashed failed, when word of its exit never comes', async () => {
+    const file = await helper('lost-crash', 'process.exit(1)')
+    await withoutExits(async () => {
+      expect((await run(file)).end).toEqual({ kind: 'failed' })
+    })
+  })
+
+  test('one that says how it ended is taken at its word, when word of its exit never comes', async () => {
+    const said = (code: number) => `say({ exit: ${code} }); process.exitCode = ${code}`
+    const missing = await helper('lost-model', said(5))
+    const crashed = await helper(
+      'lost-words',
+      `say({ ready: true })
+say({ text: 'Make the heading', final: true })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => { ${said(1)} })`,
+    )
+    await withoutExits(async () => {
+      expect((await run(missing)).end).toEqual({ kind: 'model' })
+      expect((await run(crashed, { audio: 3200 })).end).toEqual({ kind: 'failed' })
+    })
+  })
+
+  test('one that crashed as its time ran out failed, when word of its exit never comes', async () => {
+    // Its output ends within the 5 s the last words have, and the wait for its exit goes past them.
+    const file = await helper(
+      'lost-late',
+      `say({ ready: true })
+say({ text: 'Make the heading', final: true })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => setTimeout(() => { say({ exit: 1 }); process.exitCode = 1 }, 4400))`,
+    )
+    await withoutExits(async () => {
+      expect((await run(file, { audio: 3200 })).end).toEqual({ kind: 'failed' })
+    })
+  }, 15_000)
+
+  test('one that ended on a guess failed, when word of its exit never comes', async () => {
+    const file = await helper(
+      'lost-guess',
+      `say({ ready: true })
+say({ text: 'Make the', final: false })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => process.exit(1))`,
+    )
+    await withoutExits(async () => {
+      expect((await run(file, { audio: 3200 })).end).toEqual({ kind: 'failed' })
+    })
+  })
 
   test('cancelled, nothing more comes from it', async () => {
     const file = await helper('slow', 'say({ ready: true }); setTimeout(() => {}, 5000)')

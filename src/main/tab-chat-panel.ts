@@ -197,6 +197,8 @@ export class ChatPanel {
   private shapeSent = 'null'
   /** Whether the chat page was last told it's in sight (`syncSeen`); null before the first word */
   private seenSent: boolean | null = null
+  /** Its own window is on its way: hidden until it's drawn, which isn't the chat going away. */
+  private poppingOut = false
 
   constructor(private readonly tab: ChatPanelOwner) {}
 
@@ -361,6 +363,7 @@ export class ChatPanel {
     followSurface(win)
     win.webContents.loadURL('about:blank').catch(() => undefined)
     this.popout = win
+    this.poppingOut = true
     if (this.tab.host.isActive(this.tab))
       this.tab.host.win.contentView.removeChildView(this.tab.chatView)
     win.contentView.addChildView(this.tab.chatView)
@@ -388,7 +391,12 @@ export class ChatPanel {
     // Out, ⌘B brings it forward rather than hiding it: the View menu says Show Chat.
     this.tab.host.tabChanged(this.tab, false)
     win.once('ready-to-show', () => {
-      if (this.popout !== win || !this.tab.host.isActive(this.tab)) return
+      if (this.popout !== win) return
+      this.poppingOut = false
+      if (!this.tab.host.isActive(this.tab)) {
+        this.syncSeen()
+        return
+      }
       fadeIn(win, this.tab.chatView.webContents)
       showWindow(win)
       // Shown by us: said now, whatever macOS reports of it (nothing, opened behind others).
@@ -419,6 +427,7 @@ export class ChatPanel {
     const win = this.popout
     if (!win) return
     this.popout = null
+    this.poppingOut = false
     if (!win.isDestroyed()) {
       win.contentView.removeChildView(this.tab.chatView)
       win.destroy()
@@ -1054,9 +1063,10 @@ export class ChatPanel {
    * Tells the chat page whether it's in sight, when that has changed; out of sight it stops what
    * is only there to be looked at (`onChatSeen`). Called wherever any part of `seen` may have
    * changed, and by a page that just loaded (`getChat`), so what the page holds is always what
-   * was last said here. Returns it.
+   * was last said here; as it pops out, once its window shows. Returns it.
    */
   syncSeen() {
+    if (this.poppingOut && this.seenSent !== null) return this.seenSent
     const seen = this.seen
     if (seen !== this.seenSent) {
       this.seenSent = seen

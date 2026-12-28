@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { waitFor } from './helpers/env'
+import { sleep, waitFor } from './helpers/env'
 import type { GuiSession, LaunchOptions } from './helpers/session'
 import { expect, test } from './helpers/test'
 
@@ -59,6 +59,13 @@ function toneWav(path: string) {
   writeFileSync(path, out)
 }
 
+/**
+ * Deletes a test's folder. Gui is still open, and on Windows the sound can't be deleted while
+ * Chromium reads it.
+ */
+const discard = (folder: string) =>
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+
 type Launch = (options: LaunchOptions) => Promise<GuiSession>
 
 /** Launches with `stub` for the transcriber and a tone for the microphone. */
@@ -80,7 +87,7 @@ async function dictating(
       }),
     )
   } finally {
-    rmSync(doors, { recursive: true, force: true })
+    discard(doors)
   }
 }
 
@@ -118,7 +125,7 @@ test('Dictation: words said go into the message where the caret is, and settle w
     await expect(box).toHaveText('Please: Make the heading bigger.')
     await expect(dictate).toHaveAttribute('aria-pressed', 'false')
   } finally {
-    rmSync(doors, { recursive: true, force: true })
+    discard(doors)
   }
 })
 
@@ -166,4 +173,110 @@ process.stdin.on('end', () => require('node:fs').writeFileSync(${JSON.stringify(
   } finally {
     rmSync(notes, { recursive: true, force: true })
   }
+})
+
+/** The button is off, not spinning, and dictates again when it's clicked. */
+async function readyAgain(session: GuiSession) {
+  await expect(button(session, 'Dictate')).toHaveAttribute('aria-pressed', 'false')
+  await expect(button(session, 'Dictate')).not.toHaveAttribute('aria-busy', 'true')
+  // Because main said it was over, not because the button gave up waiting.
+  await expect(session.chat.getByText('Gui didn’t get the last words')).toHaveCount(0)
+  await session.shot('ready-again')
+  await button(session, 'Dictate').click()
+  await expect(button(session, 'Stop dictating')).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** The chat shrinks to its bubble, as picking does, long enough for the last words to come. */
+async function toBubbleAndBack(session: GuiSession) {
+  await session.chrome.evaluate(() => window.gui.toggleSelect())
+  await expect(button(session, 'Show chat')).toBeVisible()
+  await expect(session.chat.locator('[data-composer]')).toHaveCount(0)
+  await sleep(1500)
+  await (await session.pickPage()).keyboard.press('Escape')
+  await expect(session.chat.locator('[data-composer]')).toBeVisible()
+}
+
+test('Dictation: the chat shrinking to its bubble stops it, and it’s ready when the chat is back', async ({
+  launch,
+}) => {
+  await dictating(launch, STUB, async (session) => {
+    await session.waitForPreview()
+    await dictate(session)
+    await toBubbleAndBack(session)
+    await readyAgain(session)
+    // The last words came while there was no message box, and are in the message all the same.
+    const box = session.chat.getByRole('textbox', { name: /^Message / })
+    await expect(box).toHaveText(/^Make the heading bigger\./)
+  })
+})
+
+test('Dictation: it’s ready after a message is sent and the chat shrinks to its bubble', async ({
+  launch,
+}) => {
+  await dictating(launch, STUB, async (session) => {
+    await session.waitForPreview()
+    await dictate(session)
+    await sendDraft(session)
+    await toBubbleAndBack(session)
+    await readyAgain(session)
+  })
+})
+
+test('Dictation: hiding the chat stops it, and it’s ready when the chat is back', async ({
+  launch,
+}) => {
+  await dictating(launch, STUB, async (session) => {
+    await session.waitForPreview()
+    await dictate(session)
+    await session.chrome.evaluate(() => window.gui.toggleChat())
+    await waitFor(async () => !(await session.state()).chatVisible, 'a hidden chat')
+    await sleep(1500)
+    await session.chrome.evaluate(() => window.gui.toggleChat())
+    await waitFor(async () => (await session.state()).chatVisible, 'the chat again')
+    await readyAgain(session)
+  })
+})
+
+test('Dictation: it goes on as the sidebar’s chat pops out into its own window', async ({
+  launch,
+}) => {
+  await dictating(launch, STUB, async (session) => {
+    await session.waitForPreview()
+    await session.chat.evaluate(() => window.gui.toggleDock())
+    await expect(session.chat.locator('[data-composer]')).toBeVisible()
+    await dictate(session)
+    await session.chat.evaluate(() => window.gui.togglePopOut())
+    await waitFor(async () => (await session.windowCount()) === 2, 'the chat in its own window')
+    await sleep(1500)
+    await expect(button(session, 'Stop dictating')).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+/** The stand-in, never ending once the audio has */
+const STUCK_STUB = `${STUB.replace(/process\.stdin\.on\('end'.*\n/, '')}setInterval(() => {}, 1000)\n`
+
+test('Dictation: the spinner ends when the last words never come', async ({ launch }) => {
+  await dictating(launch, STUCK_STUB, async (session) => {
+    await session.waitForPreview()
+    await dictate(session)
+    await button(session, 'Stop dictating').click()
+    await readyAgain(session)
+  })
+})
+
+test('Dictation: sending the message while it listens, or settles, leaves it ready', async ({
+  launch,
+}) => {
+  await dictating(launch, STUB, async (session) => {
+    await session.waitForPreview()
+    await dictate(session)
+    await button(session, 'Stop dictating').click()
+    await sendDraft(session)
+    await readyAgain(session)
+    await sendDraft(session)
+    await sleep(1500)
+    await expect(
+      session.chat.getByRole('button', { name: /^(Dictate|Stop dictating)$/ }),
+    ).not.toHaveAttribute('aria-busy', 'true')
+  })
 })

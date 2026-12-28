@@ -161,6 +161,12 @@ const SETTLE_MS = 5000
  * on the graphics card, then on the processor (START_MS in native/whisper/main.ts)
  */
 const START_MS = 60_000
+/**
+ * Once the transcriber's output ends, or it's stopped, how long Node may take to say it exited.
+ * On Windows, Electron's main process sometimes never hears that a process that's gone has
+ * exited, so nothing waits for that alone.
+ */
+const EXIT_MS = 1000
 const MAX_ERROR_BYTES = 4096
 
 /** Starts a transcriber for one comment; `hints` are words to expect, such as the pick's. */
@@ -184,11 +190,17 @@ export function listen(
   let ready = false
   /** It has said words. */
   let said = false
+  /** The last words it said are settled, or it said none. */
+  let whole = true
+  /** Its exit code, as its last line says it (whisper.cpp's transcriber) */
+  let exitSaid: number | null = null
   let settle: ReturnType<typeof setTimeout> | undefined
+  let exit: ReturnType<typeof setTimeout> | undefined
   let errors = ''
   const stop = () => {
     over = true
     clearTimeout(settle)
+    clearTimeout(exit)
     live.delete(child)
   }
   const end = (result: ListenEnd) => {
@@ -201,6 +213,7 @@ export function listen(
     settle = setTimeout(() => {
       settled = true
       child.kill('SIGKILL')
+      awaitExit()
     }, ms)
   }
   const lines = new HeardLines((line) => {
@@ -212,7 +225,12 @@ export function listen(
       events.ready()
       return
     }
+    if ('exit' in line) {
+      exitSaid = line.exit
+      return
+    }
     said ||= line.text.trim() !== ''
+    whole = line.final
     events.heard(line.text, line.final)
   })
   child.stdout?.on('data', (chunk: Buffer) => {
@@ -233,7 +251,7 @@ export function listen(
     console.error('[gui] Voice mode could not listen', error)
     end({ kind: 'failed' })
   })
-  child.on('close', (code) => {
+  const closed = (code: number | null) => {
     if (over) return
     if (overran) {
       end({ kind: 'failed' })
@@ -258,7 +276,22 @@ export function listen(
     }
     console.error('[gui] Voice mode stopped hearing', code, errors.trim().split('\n')[0])
     end({ kind: 'failed' })
-  })
+  }
+  child.on('close', closed)
+  /** It's as good as gone: ends without word of its exit if that doesn't come. */
+  const awaitExit = () => {
+    if (over || exit) return
+    // Its output is all there is: it didn't take too long, unless it was stopped for that.
+    clearTimeout(settle)
+    exit = setTimeout(() => {
+      child.kill('SIGKILL')
+      // A last line without its newline counts too.
+      lines.end()
+      // One that doesn't say: it was told that was all, and the last words are in.
+      closed(child.exitCode ?? exitSaid ?? (finishing && ready && whole ? 0 : null))
+    }, EXIT_MS)
+  }
+  child.stdout?.on('end', awaitExit)
   return {
     write(pcm) {
       if (over || finishing) return

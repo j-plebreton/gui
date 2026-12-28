@@ -45,7 +45,7 @@ import {
 import { AgentSetup, shouldShowAgentSetup } from './agent-setup'
 import { AutoToggle } from './auto-toggle'
 import { useCommandMenu } from './command-menu'
-import { endDictation, toggleDictation, useDictation, watchDictation } from './dictation'
+import { endDictation, stopDictation, toggleDictation, useDictation } from './dictation'
 import { caretOffset, draftText, inTextOrder, serializeDraft } from './draft'
 import { imageFiles, sentAsset } from './images'
 import { ModelButton } from './model-picker'
@@ -157,7 +157,8 @@ export function Composer({
   const [settled, setSettled] = useState(false)
   useEffect(() => setSettled(true), [])
   const dictation = useDictation((s) => s.state)
-  useEffect(() => watchDictation(), [])
+  // Gone with the panel (its bubble): the last words still settle (`watchDictation`).
+  useEffect(() => stopDictation, [])
   const setupArrives = useReveal(shouldShowAgentSetup(meta))
   const pending = useChat((s) => s.pendingImages)
   /** Why a file wasn't attached; quiet and short-lived. In the store, as main can set it too. */
