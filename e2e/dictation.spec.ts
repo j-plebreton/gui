@@ -59,6 +59,13 @@ function toneWav(path: string) {
   writeFileSync(path, out)
 }
 
+/**
+ * Deletes a test's folder. Gui is still open, and on Windows the sound can't be deleted while
+ * Chromium reads it.
+ */
+const discard = (folder: string) =>
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+
 type Launch = (options: LaunchOptions) => Promise<GuiSession>
 
 /** Launches with `stub` for the transcriber and a tone for the microphone. */
@@ -80,7 +87,7 @@ async function dictating(
       }),
     )
   } finally {
-    rmSync(doors, { recursive: true, force: true })
+    discard(doors)
   }
 }
 
@@ -118,7 +125,7 @@ test('Dictation: words said go into the message where the caret is, and settle w
     await expect(box).toHaveText('Please: Make the heading bigger.')
     await expect(dictate).toHaveAttribute('aria-pressed', 'false')
   } finally {
-    rmSync(doors, { recursive: true, force: true })
+    discard(doors)
   }
 })
 
