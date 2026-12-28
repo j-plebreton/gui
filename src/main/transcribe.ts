@@ -199,26 +199,8 @@ async function modelReady(signal: AbortSignal) {
   if (late) throw new TranscribeError('The speech model is still downloading.')
 }
 
-export async function transcribe(
-  file: string,
-  signal: AbortSignal,
-  helper = transcriberPath(),
-  hints: readonly string[] = [],
-): Promise<Transcript> {
-  const unavailable = transcriptionUnavailable()
-  if (unavailable) throw new TranscribeError(unavailable)
-  // Not a second download of it, within the time that's meant for the words.
-  await modelReady(signal)
-  if (signal.aborted) throw new TranscribeError('Transcription stopped.')
-  // Names to expect: whisper.cpp's transcriber takes them for a file; Apple's, only to listen.
-  const args = [file]
-  if (isScript(helper))
-    for (const hint of hints) if (!hint.trimStart().startsWith('-')) args.push('--hint', hint)
-  const { stdout, stderr, code } = await new Promise<{
-    stdout: string
-    stderr: string
-    code: number | null
-  }>((resolve, reject) => {
+function runTranscriber(helper: string, args: string[], signal: AbortSignal) {
+  return new Promise<{ stdout: string; stderr: string; code: number | null }>((resolve, reject) => {
     const child = spawnTranscriber(helper, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       signal,
@@ -249,6 +231,32 @@ export async function transcribe(
       }),
     )
   })
+}
+
+export async function transcribe(
+  file: string,
+  signal: AbortSignal,
+  helper = transcriberPath(),
+  hints: readonly string[] = [],
+): Promise<Transcript> {
+  const unavailable = transcriptionUnavailable()
+  if (unavailable) throw new TranscribeError(unavailable)
+  // Not a second download of it, within the time that's meant for the words.
+  await modelReady(signal)
+  if (signal.aborted) throw new TranscribeError('Transcription stopped.')
+  // Names to expect: whisper.cpp's transcriber takes them for a file; Apple's, only to listen.
+  const args = [file]
+  if (isScript(helper))
+    for (const hint of hints) if (!hint.trimStart().startsWith('-')) args.push('--hint', hint)
+  let ran = await runTranscriber(helper, args, signal)
+  if (ran.code === 5 && !signal.aborted) {
+    // It could only hear on the graphics card, which can't now: the processor's model comes.
+    modelMissing()
+    void prepareTranscription(helper)
+    await modelReady(signal)
+    if (!signal.aborted) ran = await runTranscriber(helper, args, signal)
+  }
+  const { stdout, stderr, code } = ran
   if (signal.aborted) throw new TranscribeError('Transcription stopped.')
   if (code !== 0) {
     throw new TranscribeError(

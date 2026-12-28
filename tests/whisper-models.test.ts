@@ -79,6 +79,12 @@ describe.skipIf(process.platform !== 'win32' || process.arch !== 'x64')('the mod
     expect(await remembered(home)).toBe('cpu')
   }, 20_000)
 
+  test('a card that fails on a recording asks for the processor’s model when that isn’t here', async () => {
+    const home = await homeWith([...CARD, 'clip.wav'])
+    expect(run(home, [join(home, 'clip.wav')]).code).toBe(5)
+    expect(await remembered(home)).toBe('cpu')
+  }, 20_000)
+
   test('a card that fails as it listens asks for the processor’s model when that isn’t here', async () => {
     const home = await homeWith(CARD)
     expect(run(home, ['--listen']).code).toBe(5)

@@ -156,8 +156,11 @@ export interface Listener {
 
 /** Once the audio ends, how long the last words may take before what's heard is all of it */
 const SETTLE_MS = 5000
-/** When it doesn't hear yet as the audio ends (the model is loading), how long that may take */
-const START_MS = 35_000
+/**
+ * When it doesn't hear yet as the audio ends (the model is loading), how long that may take:
+ * on the graphics card, then on the processor (START_MS in native/whisper/main.ts)
+ */
+const START_MS = 60_000
 const MAX_ERROR_BYTES = 4096
 
 /** Starts a transcriber for one comment; `hints` are words to expect, such as the pick's. */
