@@ -69,7 +69,7 @@ To install the official Linux build, run `curl -fsSL https://usegui.com/install.
 
 To build it from source, you need Bun 1.4+, git, and a C++ toolchain (`gcc`, `g++`, `make`, `python3`) to compile `node-pty`. Run `bun install` and `bun run dev` as above. To package Gui yourself, run `bun run dist:linux`. It writes an AppImage and a `.deb` to `release/`. The `.deb` build needs `libxcrypt-compat` on Fedora. In Gui, use **Gui → 'gui' Command → Install 'gui' Command…** to add the `gui` command to `~/.local/bin`.
 
-iPhone and Expo previews are macOS-only. Narrated recordings and Voice mode are transcribed on macOS 26+ and on Windows x64, where Gui downloads whisper.cpp and its speech models the first time: about 350 MB, or 1.3 GB to hear on an NVIDIA graphics card, which hears better and faster. If the card can’t be used, the processor hears instead.
+iPhone and Expo previews are macOS-only. Narrated recordings and Voice mode are transcribed on macOS 26+ and on Windows x64, where Gui downloads whisper.cpp and its speech models the first time: about 350 MB, or 1.7 GB to hear on an NVIDIA graphics card, which hears better and faster. If the card can’t be used, the processor hears instead.
 
 Connecting GitHub to clone your repositories needs the account service in `accounts/`. Cloning by address works without it. See [account service setup](accounts/README.md).
 

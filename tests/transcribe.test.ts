@@ -145,18 +145,6 @@ process.stdout.write('{"locale":"en-US","segments":[]}')`,
     expect(await prepareTranscription(gone)).toBe(false)
   })
 
-  test('a transcriber left without a model that works gets one, and hears after all', async () => {
-    const got = JSON.stringify(join(dir, 'got'))
-    const lost = await helper(
-      'lost',
-      `const fs = require('node:fs')
-if (process.argv.includes('--prepare')) fs.writeFileSync(${got}, '')
-else if (!fs.existsSync(${got})) process.exit(5)
-else process.stdout.write('{"locale":"en-US","segments":[]}')`,
-    )
-    expect((await transcribe('in.wav', new AbortController().signal, lost)).segments).toEqual([])
-  })
-
   test('stops when asked', async () => {
     const slow = await helper('slow', 'setTimeout(() => {}, 5000)')
     const abort = new AbortController()

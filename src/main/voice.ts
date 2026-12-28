@@ -45,7 +45,7 @@ export { MICROPHONE_FAILED, MICROPHONE_OFF, NO_MICROPHONE }
 export const NOT_HEARD = 'Gui couldn’t hear that. Try again.'
 export const GETTING_MODEL = IS_MAC
   ? `Getting the speech model ready. It downloads once from Apple and stays on ${THIS_COMPUTER}.`
-  : `Getting the speech model ready. It downloads once (up to 1.3 GB with an NVIDIA graphics card, which hears better) and stays on ${THIS_COMPUTER}.`
+  : `Getting the speech model ready. It downloads once (up to 1.7 GB with an NVIDIA graphics card, which hears better) and stays on ${THIS_COMPUTER}.`
 export const MODEL_READY = 'The speech model is ready. Click again to talk.'
 export const NO_MODEL = 'Gui couldn’t get the speech model. Check the connection, then try again.'
 /** Under the e2e tests without both test doors (below): they never hear the microphone. */

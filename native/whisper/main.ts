@@ -18,8 +18,8 @@
 // turbo model hear on the card: better, and faster than the small models on the processor.
 // The card is busy only while it hears: whisper-cli for a file, and whisper-server for as
 // long as --listen runs, ~0.9 GB of its memory. Without one, the processor's build and models.
-// --prepare tries the card, and what heard is remembered (`device`): when the card can't, then
-// or later, the processor hears. GUI_WHISPER_DEVICE=cpu or gpu chooses instead.
+// --prepare gets the processor's first, card or not, then tries the card, and what heard is
+// remembered (`device`): when the card can't, then or later, the processor hears. GUI_WHISPER_DEVICE=cpu or gpu chooses instead.
 //
 // --hint words, here also for a file, are names to expect, such as the page's: whisper gets
 // words that aren't in a dictionary right when it's told them.
@@ -37,7 +37,7 @@
 // words, then it exits 0.
 //
 // Exit codes: 0 done, 2 bad arguments, 3 unavailable on this computer, 4 language unsupported,
-// 5 the language's model isn't on this computer yet (--prepare gets it), 1 anything else. Errors go to
+// 5 the language's model isn't on this computer yet (--listen), 1 anything else. Errors go to
 // stderr as one line.
 
 import { type ChildProcess, spawn } from 'node:child_process'
@@ -450,30 +450,28 @@ async function prepare(lang: Language) {
   // Here too, as a launch with everything downloaded gets no further.
   await clearStale()
   await mkdir(home(), { recursive: true })
-  const cpu = kitOn(lang, 'cpu')
-  // The card failed as it listened, with nothing else here: it may pass its trial all the same.
-  const failed = (await lastDevice()) === 'cpu' && !isHere(cpu, 'live')
   const ready = () => process.stdout.write(`${JSON.stringify({ file: true })}\n`)
-  // What's here hears while something better comes.
-  if (await hereNow(lang, 'file')) ready()
   const only = chosen()
-  if (only !== 'cpu' && (only || (await wantsCard(lang)))) {
-    try {
-      await getOnCard(kitOn(lang, 'gpu'))
-      await remember('gpu')
-      ready()
-      if (only || !failed) return
-    } catch (error) {
-      // The card can't, or its kit didn't come: the processor hears, and the next launch's
-      // --prepare tries the card again.
-      if (only) throw error
-      await remember('cpu')
-    }
-  } else if (!only) await remember('cpu')
-  await getWhisper(cpu.kit)
-  await getModel(cpu.models.file)
-  ready()
-  await getModel(cpu.models.live)
+  // The processor's first, card or not: it's the smaller, so speech works sooner, and it's
+  // there whenever the card can't hear.
+  if (only !== 'gpu') {
+    const cpu = kitOn(lang, 'cpu')
+    await getWhisper(cpu.kit)
+    await getModel(cpu.models.file)
+    ready()
+    await getModel(cpu.models.live)
+  }
+  if (only === 'cpu') return
+  if (!only && !(await wantsCard(lang))) return remember('cpu')
+  try {
+    await getOnCard(kitOn(lang, 'gpu'))
+    await remember('gpu')
+    ready()
+  } catch (error) {
+    if (only) throw error
+    // The card can't, or its kit didn't come: the next launch's --prepare tries again.
+    await remember('cpu')
+  }
 }
 
 /** Whether to hear on the card: when nvidia-smi gives no answer, if that's what's here */
@@ -493,8 +491,12 @@ async function getOnCard(lang: Language) {
   if (!(await cardHears(lang))) fail("whisper.cpp can't hear on the card.", 1)
 }
 
-/** How long the card has for a second of silence: longer, and it's stuck */
-const TRIAL_MS = 90_000
+/**
+ * How long the card has for a file, the longest being 3 minutes of speech: longer, and it's
+ * stuck. Gui gives a file 3 minutes in all (TIMEOUT_MS in src/main/transcribe.ts), so this
+ * leaves the processor time to hear it.
+ */
+const CARD_MS = 90_000
 
 /** Whether the card hears a second of silence: whisper.cpp's exit code doesn't say */
 async function cardHears(lang: Language) {
@@ -505,7 +507,7 @@ async function cardHears(lang: Language) {
     const { code, stderr } = await run(
       exe(lang.kit, 'whisper-cli'),
       ['-m', fromHome(modelPath(lang.models.file)), '-f', fromHome(silence), '-l', lang.code],
-      { ms: TRIAL_MS, enough: noCard },
+      { ms: CARD_MS, enough: noCard },
     )
     return code === 0 && heardOnCard(stderr)
   } catch {
@@ -528,19 +530,18 @@ async function transcribeFile(file: string, lang: Language, hints: string[]) {
   try {
     return await transcribeOn(file, now, hints)
   } catch (error) {
-    // The card can't now (its memory is full, or its driver changed), or it's the recording.
-    const hears = await cardHears(now)
-    if (!hears) await remember('cpu')
-    const cpu = kitOn(lang, 'cpu')
-    if (isHere(cpu, 'file')) return transcribeOn(file, cpu, hints)
-    if (hears) throw error
-    // --prepare gets what the processor takes, however long that is.
-    return missing(lang)
+    // The card can't now (its memory is full, or its driver changed), or it's the recording:
+    // then the processor can't hear it either.
+    const last = await lastDevice()
+    await remember('cpu')
+    try {
+      return await transcribeOn(file, kitOn(lang, 'cpu'), hints)
+    } catch {
+      await remember(last ?? 'gpu')
+      throw error
+    }
   }
 }
-
-const missing = (lang: Language) =>
-  fail(`This computer doesn't have the speech model for ${lang.locale} yet.`, 5)
 
 /** whisper-cli gets its prompt in the system's code page, which garbles anything else. */
 const plain = (hint: string) => /^[\x20-\x7e]*$/.test(hint)
@@ -563,7 +564,7 @@ async function transcribeOn(file: string, lang: Language, hints: string[]) {
     const { code, stderr } = await run(
       exe(lang.kit, 'whisper-cli'),
       args,
-      card ? { enough: noCard } : {},
+      card ? { ms: CARD_MS, enough: noCard } : {},
     )
     if (card && !heardOnCard(stderr)) fail("whisper.cpp didn't hear on the card.", 1)
     if (code !== 0) fail((lastLine(stderr) || 'whisper-cli failed.').slice(0, 200), 1)
@@ -677,7 +678,9 @@ class Server {
 }
 
 async function listen(lang: Language, hints: string[]) {
-  const now = (await hereNow(lang, 'live')) ?? missing(lang)
+  const missing = () =>
+    fail(`This computer doesn't have the speech model for ${lang.locale} yet.`, 5)
+  const now = (await hereNow(lang, 'live')) ?? missing()
   // Audio that comes while the model loads waits in the feed.
   const feed = new Feed()
   let ended = false
@@ -702,10 +705,10 @@ async function listen(lang: Language, hints: string[]) {
   const start = (on: Language) => Server.start(modelPath(on.models.live), on)
   const server = await start(now).catch(async (error: unknown) => {
     if (chosen() || now.kit.device === 'cpu') throw error
-    // The card can't now: the processor can, once --prepare has got what it takes.
+    // The card can't now: the processor can.
     await remember('cpu')
     const cpu = kitOn(lang, 'cpu')
-    return isHere(cpu, 'live') ? start(cpu) : missing(lang)
+    return isHere(cpu, 'live') ? start(cpu) : missing()
   })
   // A kill of this process ends the server too: libuv puts it in a job object that closes
   // with this process.

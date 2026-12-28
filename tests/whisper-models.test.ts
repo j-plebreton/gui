@@ -35,7 +35,7 @@ async function homeWith(files: string[]) {
   return home
 }
 
-function run(home: string, args: string[], chosen?: string) {
+function run(home: string, args: string[], chosen?: string, extra: Record<string, string> = {}) {
   const { GUI_WHISPER_DEVICE: _, ...env } = process.env
   try {
     const out = execFileSync(
@@ -44,7 +44,12 @@ function run(home: string, args: string[], chosen?: string) {
       {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...env, GUI_WHISPER_HOME: home, ...(chosen ? { GUI_WHISPER_DEVICE: chosen } : {}) },
+        env: {
+          ...env,
+          GUI_WHISPER_HOME: home,
+          ...extra,
+          ...(chosen ? { GUI_WHISPER_DEVICE: chosen } : {}),
+        },
       },
     )
     return { code: 0, out: out.trim() }
@@ -79,10 +84,23 @@ describe.skipIf(process.platform !== 'win32' || process.arch !== 'x64')('the mod
     expect(await remembered(home)).toBe('cpu')
   }, 20_000)
 
-  test('a card that fails on a recording asks for the processor’s model when that isn’t here', async () => {
-    const home = await homeWith([...CARD, 'clip.wav'])
-    expect(run(home, [join(home, 'clip.wav')]).code).toBe(5)
-    expect(await remembered(home)).toBe('cpu')
+  test('the processor’s model comes first, so there’s always one to fall back to', async () => {
+    const home = await homeWith(CARD)
+    // Nothing can be downloaded: it stops there, and the card isn't tried without it.
+    const { code, out } = run(home, ['--prepare'], undefined, {
+      HTTPS_PROXY: 'http://127.0.0.1:9',
+      NO_PROXY: '',
+      no_proxy: '',
+    })
+    expect(code).toBe(1)
+    expect(out).toBe('')
+    expect(await remembered(home)).toBeNull()
+  }, 20_000)
+
+  test('a recording that nothing can hear isn’t blamed on the card', async () => {
+    const home = await homeWith([...CPU, ...CARD, 'clip.wav'])
+    expect(run(home, [join(home, 'clip.wav')]).code).toBe(1)
+    expect(await remembered(home)).toBe('gpu')
   }, 20_000)
 
   test('a card that fails as it listens asks for the processor’s model when that isn’t here', async () => {
