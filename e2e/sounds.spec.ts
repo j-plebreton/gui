@@ -23,7 +23,7 @@ async function chime({ webContents }: Main, url: string) {
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
   const end = Date.now() + 3000
   let longest = 0
-  page.send('sound:play', 'done')
+  page.send('sound:play', { tune: 'boarding', volume: 1 })
   while (Date.now() < end) {
     const asked = Date.now()
     // Not forever, so the test always gets to let the sound go on.
