@@ -593,16 +593,26 @@ test('a card waiting in a background tab notifies once per wait, unless switched
   await expect(doneToggle).toBeChecked()
   await expect(toggle).toBeChecked()
   await expect(soundToggle).toBeChecked()
-  await expect(settings.getByRole('button', { name: 'Preview', exact: true })).toBeVisible()
+  // A volume, and a chime to choose for each moment, each with its own preview.
+  await expect(settings.getByRole('slider', { name: 'Volume' })).toHaveValue('100')
+  await expect(settings.getByRole('combobox', { name: 'When an agent needs input' })).toHaveValue(
+    'attention',
+  )
+  await expect(
+    settings.getByRole('button', { name: 'Preview: When an agent needs input' }),
+  ).toBeVisible()
   if (process.env.GUI_E2E_SHOTS === '1') {
     await toggle.scrollIntoViewIfNeeded()
     await settings.screenshot({ path: test.info().outputPath('notify-setting.png') })
   }
   await toggle.click()
-  await waitFor(
-    async () => !(await settings.evaluate(() => window.gui.getSettings())).notifyWhenWaiting,
-    'the waiting setting off',
-  )
+  await soundToggle.click()
+  await waitFor(async () => {
+    const now = await settings.evaluate(() => window.gui.getSettings())
+    return !now.notifyWhenWaiting && !now.soundEffects
+  }, 'the waiting setting and sounds off')
+  // With sounds off, there's nothing to choose.
+  await expect(settings.getByRole('combobox', { name: 'When an agent needs input' })).toBeDisabled()
   const others = (await tabsOf(session)).find((tab) => tab.id !== first.activeTab)
   if (!others) throw new Error('The second tab is gone')
   await session.chrome.evaluate((id) => window.gui.selectTab(id), others.id)
@@ -612,6 +622,7 @@ test('a card waiting in a background tab notifies once per wait, unless switched
   expect(
     (await session.app.evaluate(recordedNotices)).filter((n) => n.title.includes('waiting')),
   ).toHaveLength(1)
+  expect(await session.app.evaluate(recordedSounds)).toEqual(['waiting', 'done'])
 })
 
 test('a finished thread in a background tab notifies and chimes, unless switched off', async ({
@@ -644,7 +655,8 @@ test('a finished thread in a background tab notifies and chimes, unless switched
     'the finished tab in front',
   )
 
-  // Turn off finished notifications and sounds in Settings: next reply is quiet.
+  // Turn off finished notifications, and choose no chime for a finish (sounds stay on):
+  // the next reply is quiet.
   await session.chrome.evaluate(() => window.gui.openSettings('general'))
   const settings = await waitFor(
     () =>
@@ -656,11 +668,13 @@ test('a finished thread in a background tab notifies and chimes, unless switched
   )
   await settings.waitForFunction(() => 'gui' in window)
   await settings.getByRole('switch', { name: 'Notify me when an agent finishes' }).click()
-  await settings.getByRole('switch', { name: 'Play sounds' }).click()
+  await settings
+    .getByRole('combobox', { name: 'When an agent finishes' })
+    .selectOption({ label: 'None' })
   await waitFor(async () => {
     const s = await settings.evaluate(() => window.gui.getSettings())
-    return !s.notifyWhenDone && !s.soundEffects
-  }, 'done notifications and sounds off')
+    return !s.notifyWhenDone && s.soundEffects && s.soundChoices.done === 'off'
+  }, 'done notifications off, and no chime for a finish')
 
   const others = (await tabsOf(session)).find((tab) => tab.id !== first.activeTab)
   if (!others) throw new Error('The second tab is gone')

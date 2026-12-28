@@ -5,7 +5,7 @@ import type { DevicePoint, DeviceRect } from './coords'
 import type { DeviceInput, PreviewTarget } from './device'
 import type { FindCommand, FindResult } from './find'
 import type { GitHubState } from './github'
-import type { GuiSound } from './sounds'
+import type { GuiSound, SoundChoice, SoundPlay } from './sounds'
 import type { SymbolImages } from './symbols'
 import type { TooltipRequest } from './tooltip'
 import type {
@@ -51,7 +51,14 @@ import type {
   WhileWorking,
   WindowState,
 } from './types'
-import type { PickVoice, VoiceAction, VoiceCapture, VoiceCaptureFailure } from './voice'
+import type {
+  DictationStart,
+  DictationUpdate,
+  PickVoice,
+  VoiceAction,
+  VoiceCapture,
+  VoiceCaptureFailure,
+} from './voice'
 
 /** Renderer → main, request/response */
 export const Invoke = {
@@ -104,6 +111,7 @@ export const Invoke = {
   recordingVideo: 'recording:video',
   finishRecording: 'recording:finish',
   prepareNarration: 'recording:prepare-narration',
+  startDictation: 'dictation:start',
   discardRecording: 'recording:discard',
   getSettings: 'settings:get',
   saveCustomAgent: 'settings:save-custom-agent',
@@ -158,6 +166,8 @@ export const Send = {
   voiceAudio: 'voice:audio',
   voiceCaptureFailed: 'voice:capture-failed',
   voiceComment: 'voice:comment',
+  dictationAudio: 'dictation:audio',
+  stopDictation: 'dictation:stop',
   toggleSelect: 'preview:select',
   stopSelecting: 'preview:select-stop',
   pickHover: 'pick:hover',
@@ -261,6 +271,8 @@ export const Send = {
   setNotifyWhenWaiting: 'settings:notify-when-waiting',
   setNotifyWhenDone: 'settings:notify-when-done',
   setSoundEffects: 'settings:sound-effects',
+  setSoundVolume: 'settings:sound-volume',
+  setSoundChoice: 'settings:sound-choice',
   deleteViewportPreset: 'settings:delete-viewport-preset',
   reportError: 'app:report-error',
   openCustomAgentsFile: 'settings:open-agents-file',
@@ -316,6 +328,7 @@ export const Events = {
   recordingCursor: 'recording:cursor',
   voiceCapture: 'voice:capture',
   pickVoice: 'pick:voice',
+  dictation: 'dictation:update',
   chatFloat: 'chat:float',
   /** The chat mid-way between the floating card and the sidebar (`ChatShape`) */
   chatShape: 'chat:shape',
@@ -342,7 +355,7 @@ export const Events = {
   account: 'account',
   /** Something for the board to do that a menu asked for (`BoardCommand`) */
   board: 'board',
-  /** Play one of Gui's synthesized chimes in the chrome renderer (`GuiSound`) */
+  /** Play one of Gui's synthesized chimes in the chrome renderer (`SoundPlay`) */
   playSound: 'sound:play',
 } as const
 
@@ -640,6 +653,17 @@ export interface GuiApi {
   voiceComment(action: VoiceAction): void
   /** What a pick's field shows of the comment said into it (null: none); the overlay only */
   onPickVoice(cb: (voice: PickVoice | null) => void): Unsubscribe
+  /**
+   * Dictation into the message box (shared/voice.ts): starts a transcriber for this chat page;
+   * with an id back, the page opens the microphone. The chat page only.
+   */
+  startDictation(): Promise<DictationStart>
+  /** What the microphone heard for dictation `id`: 16 kHz mono 16-bit PCM; the chat page only */
+  dictationAudio(id: number, pcm: Uint8Array): void
+  /** The microphone closed: dictation `id`'s last words settle, then it's done. */
+  stopDictation(id: number): void
+  /** Dictation's words as they're heard, and how it ended */
+  onDictation(cb: (update: DictationUpdate) => void): Unsubscribe
   toggleSelect(): void
   /** Ends element picking (the chat bubble's click, Esc over the preview) */
   stopSelecting(): void
@@ -1020,10 +1044,14 @@ export interface GuiApi {
   setNotifyWhenDone(on: boolean): void
   /** Soft synthesized chimes for finished threads, waiting prompts, and errors */
   setSoundEffects(on: boolean): void
+  /** How loud Gui's chimes play, 0..1 */
+  setSoundVolume(volume: number): void
+  /** The chime for one moment, or none */
+  setSoundChoice(sound: GuiSound, choice: SoundChoice): void
   /** Takes the preview size `viewport` out of the viewport menu; a preview showing it keeps it */
   deleteViewportPreset(viewport: CustomViewport): void
   /** Main wants a synthesized chime played in this window's chrome */
-  onPlaySound(cb: (sound: GuiSound) => void): Unsubscribe
+  onPlaySound(cb: (play: SoundPlay) => void): Unsubscribe
   /** Agents outside Gui may use its tools; resolves once it listens (or failed to: see Settings) */
   setOutsideAgents(on: boolean): Promise<void>
   /** Opt-in: allow this machine's detected Tailscale DNS name on the outside MCP server */

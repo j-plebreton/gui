@@ -62,7 +62,7 @@ import { placeFrame, RULER_SIZE } from '../shared/layout'
 import { REVEAL_IN_FILES, THIS_COMPUTER, YOUR_COMPUTER } from '../shared/platform'
 import { PreviewText } from '../shared/preview-text'
 import { SHORTCUTS } from '../shared/shortcuts'
-import type { GuiSound } from '../shared/sounds'
+import { type GuiSound, soundToPlay } from '../shared/sounds'
 import { replyRunning } from '../shared/stop-question'
 import type { TooltipRequest } from '../shared/tooltip'
 import {
@@ -2430,9 +2430,11 @@ export class ProjectTab implements ChatPanelOwner {
 
   /** Plays one of Gui's synthesized chimes in this window's chrome (or records it in e2e tests). */
   private playSound(sound: GuiSound) {
+    const play = soundToPlay(sound, getPrefs())
+    if (!play) return
     if (recordTestSound(sound)) return
     const { win } = this.host
-    if (!this.disposed && !win.isDestroyed()) win.webContents.send(Events.playSound, sound)
+    if (!this.disposed && !win.isDestroyed()) win.webContents.send(Events.playSound, play)
   }
 
   /** The waiting notification was clicked: as if the user switched to this tab's card. */
@@ -7115,7 +7117,10 @@ export class ProjectTab implements ChatPanelOwner {
   }
 
   sendChat(channel: string, payload: unknown) {
-    if (!this.chatView.webContents.isDestroyed()) this.chatView.webContents.send(channel, payload)
+    // A closing window can still say it was shown or hidden after the view is gone, and then
+    // the view has no webContents at all.
+    const contents = this.chatView.webContents as WebContents | undefined
+    if (contents && !contents.isDestroyed()) contents.send(channel, payload)
   }
 
   private onAgentHealth = (agents: TabState['agents']) => this.patch({ agents })

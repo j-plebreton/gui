@@ -8,18 +8,23 @@ import workletUrl from './voice-worklet.ts?worker&url'
  * as its pick is made and closes it as the comment ends. What it hears goes to main as 16 kHz
  * mono 16-bit PCM, a tenth of a second at a time, through the worklet (voice-worklet.ts);
  * nothing is kept or played. Same permission path as Record with Voice (recording-voice.ts).
+ * Dictation in the chat page opens one of its own (chat/dictation.ts).
  */
 
 /** However main's message goes, the microphone closes this long after it opened. */
 const LONGEST_MS = MAX_VOICE_COMMENT_MS + 5000
 
-class Microphone {
+/** The microphone, open for one comment or dictation, sending what it hears to `send` */
+export class Microphone {
   stopped = false
   private stream: MediaStream | null = null
   private context: AudioContext | null = null
   private readonly timer = window.setTimeout(() => this.stop(), LONGEST_MS)
 
-  constructor(readonly hold: number) {}
+  constructor(
+    readonly hold: number,
+    private readonly send: (pcm: Uint8Array) => void,
+  ) {}
 
   async open() {
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -47,7 +52,7 @@ class Microphone {
     node.port.onmessage = (event: MessageEvent<Int16Array>) => {
       if (this.stopped) return
       const pcm = event.data
-      gui.voiceAudio(this.hold, new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))
+      this.send(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))
     }
     context.createMediaStreamSource(this.stream).connect(node)
     if (context.state === 'suspended') await context.resume()
@@ -77,7 +82,7 @@ function close() {
 
 async function listen(hold: number) {
   close()
-  const microphone = new Microphone(hold)
+  const microphone = new Microphone(hold, (pcm) => gui.voiceAudio(hold, pcm))
   open = microphone
   try {
     await microphone.open()
@@ -88,7 +93,8 @@ async function listen(hold: number) {
   }
 }
 
-function failure(cause: unknown): VoiceCaptureFailure['reason'] {
+/** Why the microphone couldn't be opened, from getUserMedia's error */
+export function failure(cause: unknown): VoiceCaptureFailure['reason'] {
   const name = cause instanceof Error ? cause.name : ''
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied'
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing'

@@ -2,11 +2,14 @@ import { existsSync } from 'node:fs'
 import { app, systemPreferences, type WebContents } from 'electron'
 import { MAX_VOICE_COMMENT_MS, MAX_VOICE_PENDING_BYTES } from '../shared/bounded'
 import { Events } from '../shared/ipc'
-import { THIS_COMPUTER } from '../shared/platform'
+import { IS_MAC, IS_WINDOWS, THIS_COMPUTER } from '../shared/platform'
 import type { NoteFieldMode } from '../shared/types'
 import {
   Heard,
   HeardLines,
+  MICROPHONE_FAILED,
+  MICROPHONE_OFF,
+  NO_MICROPHONE,
   VOICE_FIRST_MS,
   VOICE_QUIET_MS,
   VOICE_WAIT_MS,
@@ -15,9 +18,10 @@ import {
   type VoiceField,
   voiceLevel,
 } from '../shared/voice'
-import { type ChildProcess, endInput, spawnProcess, writeInput } from './process'
+import { type ChildProcess, endInput, writeInput } from './process'
 import {
   prepareTranscription,
+  spawnTranscriber,
   TRANSCRIBER_MISSING,
   transcriberExitMessage,
   transcriberPath,
@@ -35,15 +39,14 @@ import {
  * saved or played.
  */
 
-/** Record with Voice's words, for the same trouble */
-export const MICROPHONE_OFF =
-  'Gui can’t use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.'
-const NO_MICROPHONE = 'Gui can’t find a microphone.'
-const MICROPHONE_FAILED = 'The microphone didn’t start. Try again.'
-const NOT_HEARD = 'Gui couldn’t hear that. Try again.'
-const GETTING_MODEL = `Getting the speech model ready. It downloads once from Apple and stays on ${THIS_COMPUTER}.`
-const MODEL_READY = 'The speech model is ready. Click again to talk.'
-const NO_MODEL = 'Gui couldn’t get the speech model. Check the connection, then try again.'
+/** Also Record with Voice's and dictation's words, for the same troubles */
+export { MICROPHONE_FAILED, MICROPHONE_OFF, NO_MICROPHONE }
+export const NOT_HEARD = 'Gui couldn’t hear that. Try again.'
+export const GETTING_MODEL = IS_MAC
+  ? `Getting the speech model ready. It downloads once from Apple and stays on ${THIS_COMPUTER}.`
+  : `Getting the speech model ready. It downloads once (about 350 MB) and stays on ${THIS_COMPUTER}.`
+export const MODEL_READY = 'The speech model is ready. Click again to talk.'
+export const NO_MODEL = 'Gui couldn’t get the speech model. Check the connection, then try again.'
 /** Under the e2e tests without both test doors (below): they never hear the microphone. */
 const OFF_IN_TESTS = 'Voice mode is off in tests without a recorded voice.'
 
@@ -152,6 +155,8 @@ export interface Listener {
 
 /** Once the audio ends, how long the last words may take before what's heard is all of it */
 const SETTLE_MS = 5000
+/** When it doesn't hear yet as the audio ends (the model is loading), how long that may take */
+const START_MS = 35_000
 const MAX_ERROR_BYTES = 4096
 
 /** Starts a transcriber for one comment; `hints` are words to expect, such as the pick's. */
@@ -163,7 +168,7 @@ export function listen(
   const args = ['--listen']
   // A page's words that read like one of the helper's flags would be taken for it.
   for (const hint of hints) if (!hint.trimStart().startsWith('-')) args.push('--hint', hint)
-  const child = spawnProcess(helper, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawnTranscriber(helper, args, { stdio: ['pipe', 'pipe', 'pipe'] })
   track(child)
   let over = false
   let finishing = false
@@ -171,6 +176,10 @@ export function listen(
   let settled = false
   /** It said more than MAX_VOICE_OUTPUT_BYTES. */
   let overran = false
+  /** It has said it hears. */
+  let ready = false
+  /** It has said words. */
+  let said = false
   let settle: ReturnType<typeof setTimeout> | undefined
   let errors = ''
   const stop = () => {
@@ -183,10 +192,24 @@ export function listen(
     stop()
     events.ended(result)
   }
+  const stopIn = (ms: number) => {
+    clearTimeout(settle)
+    settle = setTimeout(() => {
+      settled = true
+      child.kill('SIGKILL')
+    }, ms)
+  }
   const lines = new HeardLines((line) => {
     if (over) return
-    if ('ready' in line) events.ready()
-    else events.heard(line.text, line.final)
+    if ('ready' in line) {
+      // Only now can it hear the audio that waited, so the last words' time begins.
+      if (finishing && !ready) stopIn(SETTLE_MS)
+      ready = true
+      events.ready()
+      return
+    }
+    said ||= line.text.trim() !== ''
+    events.heard(line.text, line.final)
   })
   child.stdout?.on('data', (chunk: Buffer) => {
     if (over || overran || lines.push(chunk)) return
@@ -213,7 +236,8 @@ export function listen(
       return
     }
     lines.end()
-    if (settled || code === 0) {
+    // Stopped before it said a word, it didn't hear: silence ends with 0.
+    if (settled ? said : code === 0) {
       end({ kind: 'done' })
       return
     }
@@ -241,10 +265,7 @@ export function listen(
       if (over || finishing) return
       finishing = true
       endInput(child)
-      settle = setTimeout(() => {
-        settled = true
-        child.kill('SIGKILL')
-      }, SETTLE_MS)
+      stopIn(ready ? SETTLE_MS : START_MS)
     },
     cancel() {
       if (over) return
@@ -256,10 +277,12 @@ export function listen(
 
 /**
  * Whether Gui may use the microphone. macOS asks the user the first time; after a no, only
- * System Settings can turn it on.
+ * System Settings can turn it on. Windows never asks a desktop app: only its Settings say no.
  */
-async function microphoneAllowed() {
-  if (testAudio() || process.platform !== 'darwin') return true
+export async function microphoneAllowed() {
+  if (testAudio()) return true
+  if (IS_WINDOWS) return systemPreferences.getMediaAccessStatus('microphone') !== 'denied'
+  if (process.platform !== 'darwin') return true
   const status = systemPreferences.getMediaAccessStatus('microphone')
   if (status === 'granted') return true
   if (status !== 'not-determined') return false
@@ -271,6 +294,17 @@ async function microphoneAllowed() {
  * said (its hold): the session's permission handlers let that request through (index.ts).
  */
 const armed = new Map<number, number>()
+
+/**
+ * Lets `page` open the microphone once, for `hold` (dictation's own, from the chat page), and
+ * returns how to take that back.
+ */
+export function armMicrophone(page: number, hold: number) {
+  armed.set(page, hold)
+  return () => {
+    if (armed.get(page) === hold) armed.delete(page)
+  }
+}
 
 /** For the permission request: true once for a page Voice mode asked to listen */
 export function takeMicrophone(page: number) {

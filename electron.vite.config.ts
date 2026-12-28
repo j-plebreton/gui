@@ -56,6 +56,8 @@ export default defineConfig({
           'history-worker': resolve('src/main/history-worker.ts'),
           'history-read-worker': resolve('src/main/history-read-worker.ts'),
           'iphone-helper': resolve('src/main/device/iphone-helper.ts'),
+          // Windows' transcriber, which Gui's Electron runs as Node (src/main/transcribe.ts)
+          'gui-transcribe': resolve('native/whisper/main.ts'),
         },
       },
     },

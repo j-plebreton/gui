@@ -9,6 +9,77 @@ export function isGuiSound(value: unknown): value is GuiSound {
   return typeof value === 'string' && (GUI_SOUNDS as readonly string[]).includes(value)
 }
 
+/** The chimes there are to choose from, for each of the moments Gui plays one (`GuiSound`) */
+export const GUI_TUNES = ['boarding', 'attention', 'low', 'bell', 'tap'] as const
+export type GuiTune = (typeof GUI_TUNES)[number]
+
+export const TUNE_LABELS: Record<GuiTune, string> = {
+  boarding: 'Four notes',
+  attention: 'Two notes, high',
+  low: 'Two notes, low',
+  bell: 'One soft note',
+  tap: 'Quick tap',
+}
+
+/** What plays for a moment: a chime, or nothing */
+export type SoundChoice = GuiTune | 'off'
+
+export const DEFAULT_SOUND_CHOICES: Readonly<Record<GuiSound, SoundChoice>> = {
+  done: 'boarding',
+  waiting: 'attention',
+  error: 'low',
+}
+
+export function isSoundChoice(value: unknown): value is SoundChoice {
+  return (
+    value === 'off' ||
+    (typeof value === 'string' && (GUI_TUNES as readonly string[]).includes(value))
+  )
+}
+
+/** A saved choice for each moment; what's missing or damaged is the default. */
+export function soundChoicesFrom(value: unknown): Record<GuiSound, SoundChoice> {
+  const saved =
+    typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const choices = { ...DEFAULT_SOUND_CHOICES }
+  for (const sound of GUI_SOUNDS) {
+    const choice = saved[sound]
+    if (isSoundChoice(choice)) choices[sound] = choice
+  }
+  return choices
+}
+
+/** Chimes play at a share of their full level (`SOUND_PEAK`), from 0 to 1. */
+export const DEFAULT_SOUND_VOLUME = 1
+
+/** A saved volume, kept to 0..1 in hundredths; anything else is the default. */
+export function soundVolumeFrom(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_SOUND_VOLUME
+  return Math.round(Math.min(1, Math.max(0, value)) * 100) / 100
+}
+
+/** What main asks a window to play: the chime chosen for the moment, and how loud */
+export interface SoundPlay {
+  tune: GuiTune
+  volume: number
+}
+
+/** What plays for `sound` with these settings; null for nothing (none chosen, or silent). */
+export function soundToPlay(
+  sound: GuiSound,
+  settings: { soundChoices: Record<GuiSound, SoundChoice>; soundVolume: number },
+): SoundPlay | null {
+  const tune = settings.soundChoices[sound]
+  if (tune === 'off' || settings.soundVolume <= 0) return null
+  return { tune, volume: settings.soundVolume }
+}
+
+export function isSoundPlay(value: unknown): value is SoundPlay {
+  if (typeof value !== 'object' || value === null) return false
+  const { tune, volume } = value as Record<string, unknown>
+  return isSoundChoice(tune) && tune !== 'off' && soundVolumeFrom(volume) === volume
+}
+
 /** Peak of the loudest chime (~-8 dBFS); each chime's `level` sets how it sits next to the others. */
 export const SOUND_PEAK = 0.4
 
@@ -30,8 +101,8 @@ interface Chime {
 }
 
 // The score is in seconds and Hz. Both voices of the second error strike start together.
-const CHIMES: Record<GuiSound, Chime> = {
-  done: {
+const CHIMES: Record<GuiTune, Chime> = {
+  boarding: {
     hits: [
       { at: 0, freq: 392, decay: 0.62, duration: 1.25, gain: 0.88 },
       { at: 0.29, freq: 523.25, decay: 0.65, duration: 1.28, gain: 0.92 },
@@ -44,7 +115,7 @@ const CHIMES: Record<GuiSound, Chime> = {
     room: 0.31,
     level: 0.82,
   },
-  waiting: {
+  attention: {
     hits: [
       { at: 0, freq: 783.99, decay: 0.2, duration: 0.6, gain: 0.8 },
       { at: 0.1276, freq: 783.99, decay: 0.36, duration: 1, gain: 0.95 },
@@ -55,7 +126,7 @@ const CHIMES: Record<GuiSound, Chime> = {
     room: 0.17,
     level: 0.55,
   },
-  error: {
+  low: {
     hits: [
       { at: 0, freq: 466.16, decay: 0.3, duration: 0.8, gain: 0.9 },
       { at: 0.18, freq: 329.63, decay: 0.42, duration: 1, gain: 1 },
@@ -66,6 +137,27 @@ const CHIMES: Record<GuiSound, Chime> = {
     brightness: 0.82,
     room: 0.28,
     level: 1,
+  },
+  // One soft, dark bell (E5), little room: for a moment that shouldn't call across the house.
+  bell: {
+    hits: [{ at: 0, freq: 659.25, decay: 0.55, duration: 1.1, gain: 1 }],
+    tailSec: 0.35,
+    attack: 0.014,
+    brightness: 0.5,
+    room: 0.15,
+    level: 0.55,
+  },
+  // Two quick, close, short taps (A5 -> D6), nearly dry.
+  tap: {
+    hits: [
+      { at: 0, freq: 880, decay: 0.09, duration: 0.22, gain: 0.9 },
+      { at: 0.11, freq: 1174.66, decay: 0.12, duration: 0.28, gain: 1 },
+    ],
+    tailSec: 0.15,
+    attack: 0.006,
+    brightness: 0.7,
+    room: 0.08,
+    level: 0.55,
   },
 }
 
@@ -161,8 +253,8 @@ function roomResponse(dry: Float32Array, rate: number): Float32Array {
 }
 
 /** Render a fresh mono PCM buffer. The room and the direct sound share one linear gain. */
-export function renderSoundPcm(kind: GuiSound, sampleRate = 48_000): Float32Array<ArrayBuffer> {
-  const spec = CHIMES[kind]
+export function renderSoundPcm(tune: GuiTune, sampleRate = 48_000): Float32Array<ArrayBuffer> {
+  const spec = CHIMES[tune]
   const end = Math.max(...spec.hits.map((hit) => hit.at + hit.duration)) + spec.tailSec
   const samples = new Float32Array(Math.max(1, Math.ceil(end * sampleRate)))
   for (const hit of spec.hits) strike(samples, sampleRate, hit, spec)
@@ -182,7 +274,7 @@ export function renderSoundPcm(kind: GuiSound, sampleRate = 48_000): Float32Arra
 }
 
 /** A chime as a 16-bit mono WAV, for an `<audio>` element. */
-export function renderSoundWav(kind: GuiSound): ArrayBuffer {
+export function renderSoundWav(kind: GuiTune): ArrayBuffer {
   const rate = 48_000
   const pcm = renderSoundPcm(kind, rate)
   const bytes = pcm.length * 2

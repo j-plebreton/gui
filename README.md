@@ -18,7 +18,7 @@ Gui is a Mac, Windows, and Linux app for designing real interfaces with the AI c
 - **iPhone and Expo.** On macOS 14+ with Xcode, Gui runs a built-in headless iPhone simulator for web apps in Safari and Expo (SDK 54+) apps in Expo Go, with click-to-source view picking and a Mobile app starter. Agents can switch to the phone (`preview_device`), see its screen, tap, swipe, and type.
 - **The agent can see.** Agents get tools to screenshot, inspect, click and type in the same preview you're looking at, and to play an animation and watch it frame by frame, so they check their own work.
 - **Canvases.** Start without a project: ask for a page, or a few versions of one, and compare them side by side on a board, or keep a canvas folder inside a git repo.
-- **The rest of a dev setup.** Tabs per project, a floating or docked chat panel (and draggable collapsed bubble), the dev server's logs, your own shell in a terminal, screen recordings (with on-device voice narration on macOS 26+), and reference images you paste or drop into the chat.
+- **The rest of a dev setup.** Tabs per project, a floating or docked chat panel (and draggable collapsed bubble), the dev server's logs, your own shell in a terminal, screen recordings (with on-device voice narration on macOS 26+ and Windows x64), and reference images you paste or drop into the chat.
 
 [Using Gui](docs/using-gui.md) covers every feature and shortcut.
 
@@ -69,7 +69,7 @@ To install the official Linux build, run `curl -fsSL https://usegui.com/install.
 
 To build it from source, you need Bun 1.4+, git, and a C++ toolchain (`gcc`, `g++`, `make`, `python3`) to compile `node-pty`. Run `bun install` and `bun run dev` as above. To package Gui yourself, run `bun run dist:linux`. It writes an AppImage and a `.deb` to `release/`. The `.deb` build needs `libxcrypt-compat` on Fedora. In Gui, use **Gui → 'gui' Command → Install 'gui' Command…** to add the `gui` command to `~/.local/bin`.
 
-iPhone and Expo previews and narrated recording transcription are macOS-only.
+iPhone and Expo previews are macOS-only. Narrated recordings and Voice mode are transcribed on macOS 26+ and on Windows x64, where Gui downloads whisper.cpp and its speech models (about 350 MB) the first time.
 
 Connecting GitHub to clone your repositories needs the account service in `accounts/`. Cloning by address works without it. See [account service setup](accounts/README.md).
 
@@ -84,7 +84,7 @@ Connecting GitHub to clone your repositories needs the account service in `accou
 | `bun run build` | Production bundle in `out/` |
 | `bun run dist` | Packaged macOS app in `release/` (`bun run dist:linux` for Linux; [packaging and releases](docs/releasing.md)) |
 
-The code is in four parts: the Electron main process in `src/main`, preloads in `src/preload`, the UI in `src/renderer`, and shared types in `src/shared`. The macOS transcription helper is in `native/`, the website is `www/`, and the account service is `accounts/`. [How Gui works](docs/architecture.md) explains each part, and [AGENTS.md](AGENTS.md) has the rules the code keeps.
+The code is in four parts: the Electron main process in `src/main`, preloads in `src/preload`, the UI in `src/renderer`, and shared types in `src/shared`. The transcription helpers are in `native/` (Swift for macOS, whisper.cpp for Windows), the website is `www/`, and the account service is `accounts/`. [How Gui works](docs/architecture.md) explains each part, and [AGENTS.md](AGENTS.md) has the rules the code keeps.
 
 ## Security model
 

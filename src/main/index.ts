@@ -13,7 +13,6 @@ import {
   MessageChannelMain,
   session,
   shell,
-  systemPreferences,
   type WebContents,
   webContents,
 } from 'electron'
@@ -55,6 +54,7 @@ import {
   type ShortcutSpec,
   VIEWPORT_SHORTCUTS,
 } from '../shared/shortcuts'
+import { isGuiSound, isSoundChoice } from '../shared/sounds'
 import {
   MAX_TOOLTIP_DETAIL,
   MAX_TOOLTIP_LABEL,
@@ -124,6 +124,7 @@ import { openExternal } from './desktop-open'
 import { applyDevFlags } from './dev-flags'
 import { developerTools } from './developer-tools'
 import { deviceUnavailable } from './device/registry'
+import { Dictation } from './dictation'
 import { cloneGitHub } from './github'
 import { flushHistorySync } from './history'
 import {
@@ -192,7 +193,9 @@ import {
   setNotifyWhenDone,
   setNotifyWhenWaiting,
   setShareUsage,
+  setSoundChoice,
   setSoundEffects,
+  setSoundVolume,
   setWhileWorking,
   untrustProject,
   untrustRemoteOrigin,
@@ -214,7 +217,15 @@ import {
   startUpdates,
   updateOffer,
 } from './updates'
-import { applyVoiceTestSwitches, microphoneArmed, sendCapture, takeMicrophone } from './voice'
+import {
+  applyVoiceTestSwitches,
+  armMicrophone,
+  MICROPHONE_OFF,
+  microphoneAllowed,
+  microphoneArmed,
+  sendCapture,
+  takeMicrophone,
+} from './voice'
 import {
   allTabs,
   allWindows,
@@ -937,19 +948,12 @@ function registerIpc() {
     )
       throw new Error('Preview is unavailable for recording.')
     const store = tab.recordings
-    // macOS asks once; after a no, only System Settings can turn it on.
+    // macOS asks once; after a no, only System Settings can turn it on. Windows never asks.
     let notice: string | null = null
     let narrated = narrate === true
-    if (narrated && process.platform === 'darwin') {
-      const status = systemPreferences.getMediaAccessStatus('microphone')
-      const granted =
-        status === 'granted' ||
-        (status === 'not-determined' && (await systemPreferences.askForMediaAccess('microphone')))
-      if (!granted) {
-        narrated = false
-        notice =
-          'Gui can’t use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.'
-      }
+    if (narrated && !(await microphoneAllowed())) {
+      narrated = false
+      notice = MICROPHONE_OFF
     }
     // The speech model downloads while they talk, not after they stop.
     if (narrated) prepareTranscription()
@@ -1058,6 +1062,41 @@ function registerIpc() {
       }
     },
   )
+  /** Each chat page's dictation, by its webContents id */
+  const dictations = new Map<number, Dictation>()
+  /** The dictation for `sender` when it's a tab's chat page, and nothing else */
+  function dictationFor(sender: WebContents) {
+    const tab = findTab(sender)
+    if (!tab || tab.chatView.webContents !== sender) return null
+    let dictation = dictations.get(sender.id)
+    if (dictation) return dictation
+    const page = sender.id
+    dictation = new Dictation({
+      send: (update) => {
+        if (!sender.isDestroyed()) sender.send(Events.dictation, update)
+      },
+      arm: (id) => armMicrophone(page, id),
+    })
+    dictations.set(page, dictation)
+    sender.once('destroyed', () => {
+      dictations.get(page)?.cancel()
+      dictations.delete(page)
+    })
+    return dictation
+  }
+  handleLegacy(Invoke.startDictation, async (event) => {
+    const dictation = dictationFor(event.sender)
+    if (!dictation) throw new IpcRequestError('forbidden', 'Dictation is for the chat.')
+    return dictation.start()
+  })
+  ipcMain.on(Send.dictationAudio, (event, id: unknown, pcm: unknown) => {
+    if (!Number.isSafeInteger(id) || !(pcm instanceof Uint8Array)) return
+    if (pcm.byteLength > MAX_VOICE_CHUNK_BYTES) return
+    dictations.get(event.sender.id)?.audio(id as number, pcm)
+  })
+  ipcMain.on(Send.stopDictation, (event, id: unknown) => {
+    if (Number.isSafeInteger(id)) dictations.get(event.sender.id)?.stop(id as number)
+  })
   handleLegacy(Invoke.discardRecording, async (event, id: unknown) => {
     if (!isString(id)) return
     const capture = captures.get(event.sender.id)
@@ -1491,6 +1530,12 @@ function registerIpc() {
   onSettings(Send.setNotifyWhenWaiting, (on) => typeof on === 'boolean' && setNotifyWhenWaiting(on))
   onSettings(Send.setNotifyWhenDone, (on) => typeof on === 'boolean' && setNotifyWhenDone(on))
   onSettings(Send.setSoundEffects, (on) => typeof on === 'boolean' && setSoundEffects(on))
+  onSettings(Send.setSoundVolume, (volume) => {
+    if (typeof volume === 'number' && Number.isFinite(volume)) setSoundVolume(volume)
+  })
+  onSettings(Send.setSoundChoice, (sound, choice) => {
+    if (isGuiSound(sound) && isSoundChoice(choice)) setSoundChoice(sound, choice)
+  })
   onSettings(Send.deleteViewportPreset, (viewport) => {
     if (isCustomViewport(viewport)) deleteViewportPreset(viewport)
   })
@@ -1863,7 +1908,8 @@ function lockDownSessions() {
     }
     const capture = wc ? captures.get(wc.id) : undefined
     const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
-    // A comment said in Voice mode opens the microphone, once, in the page it asked.
+    // A comment said in Voice mode, or dictation in a chat page, opens the microphone, once,
+    // in the page it was for.
     const audioOnly = permission === 'media' && types.length === 1 && types[0] === 'audio'
     if (wc && audioOnly && takeMicrophone(wc.id)) {
       callback(true)

@@ -513,6 +513,18 @@ interface Sent {
 
 /** The message the composer just sent, until its turn or queued message arrives. */
 let sent: Sent | null = null
+/** The draft of a message main took, which is about to be cleared (it rises out first) */
+let leaving: EditorState['doc'] | null = null
+/** Whether a message is being sent, or was and is still in the message box. */
+export const messageLeaving = () =>
+  sent !== null || (leaving !== null && useChat.getState().draft.doc === leaving)
+
+/** Main took `prompt`: unless the user has typed since, clearSent clears it soon. */
+function noteLeaving(prompt: string) {
+  const { doc } = useChat.getState().draft
+  leaving = serializeDraft(doc).text === prompt ? doc : null
+}
+
 /** How long a sent message waits for main's turn (or queued message) to rise into. */
 const SENT_WINDOW_MS = 3000
 /** How long main's answer waits for the turn before the composer clears without the rise. */
@@ -557,6 +569,7 @@ export function settleSend(
     pending.fallback = setTimeout(() => {
       if (sent !== pending) return
       sent = null
+      noteLeaving(pending.prompt)
       applyInOrder(() =>
         clearSent(pending.prompt, pending.images, pending.recordings, pending.followUp),
       )
@@ -576,6 +589,7 @@ function takeSent(prompt: string) {
   const taken = match ? sent : null
   if (taken?.fallback) clearTimeout(taken.fallback)
   if (match) sent = null
+  if (taken) noteLeaving(taken.prompt)
   return taken
 }
 
@@ -588,6 +602,7 @@ function clearSent(
 ) {
   const { draft } = useChat.getState()
   if (serializeDraft(draft.doc).text === prompt) clearDraft()
+  leaving = null
   if (followUp && useChat.getState().followUp === followUp) setFollowUp(null)
   removeAttachments(images)
   removeRecordings(recordings)

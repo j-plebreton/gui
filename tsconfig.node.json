@@ -16,6 +16,7 @@
   },
   "include": [
     "electron.vite.config.ts",
+    "native/whisper/**/*",
     "scripts/**/*",
     "src/main/**/*",
     "src/preload/**/*",

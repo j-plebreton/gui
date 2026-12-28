@@ -23,6 +23,7 @@ import {
   ChevronUp,
   type IconComponent,
   Info,
+  Mic,
   MousePointer2,
   Paperclip,
   Reply,
@@ -44,6 +45,7 @@ import {
 import { AgentSetup, shouldShowAgentSetup } from './agent-setup'
 import { AutoToggle } from './auto-toggle'
 import { useCommandMenu } from './command-menu'
+import { endDictation, toggleDictation, useDictation, watchDictation } from './dictation'
 import { caretOffset, draftText, inTextOrder, serializeDraft } from './draft'
 import { imageFiles, sentAsset } from './images'
 import { ModelButton } from './model-picker'
@@ -154,6 +156,8 @@ export function Composer({
   // already showing: only what comes after rises in.
   const [settled, setSettled] = useState(false)
   useEffect(() => setSettled(true), [])
+  const dictation = useDictation((s) => s.state)
+  useEffect(() => watchDictation(), [])
   const setupArrives = useReveal(shouldShowAgentSetup(meta))
   const pending = useChat((s) => s.pendingImages)
   /** Why a file wasn't attached; quiet and short-lived. In the store, as main can set it too. */
@@ -214,6 +218,7 @@ export function Composer({
   const submit = async (event?: FormEvent, steer = false) => {
     event?.preventDefault()
     if (!canSend || sending.current) return
+    endDictation()
     // Pieces are numbered in the order the message names them, and the images go in that order
     // (main has the picks in it already: they follow their markers).
     const { text: message, order } = serializeDraft(draft.doc)
@@ -248,6 +253,10 @@ export function Composer({
         about,
       )
       setNotice(accepted ? null : 'Gui couldn’t send that message. Try again.')
+    } catch (error) {
+      // The draft stays, as when main says no.
+      settleSend(false, message, [])
+      throw error
     } finally {
       sending.current = false
     }
@@ -492,6 +501,19 @@ export function Composer({
             <span className="ml-auto" />
             <ModelButton meta={meta} />
             <NewChatQuestion meta={meta} />
+            {/* Words said aloud go into the message where the caret is (dictation.ts). */}
+            <IconButton
+              className={HIT_AREA}
+              label={dictation === 'listening' ? 'Stop dictating' : 'Dictate'}
+              icon={Mic}
+              pressed={dictation === 'listening'}
+              activeTone="accent"
+              loading={dictation === 'starting' || dictation === 'settling'}
+              onClick={() => {
+                if (!sending.current) toggleDictation()
+                input.current?.focus({ preventScroll: true })
+              }}
+            />
             {/* While the agent works, a draft can still go out: it joins the queue, or the
                 reply under way (Settings, ⌘↩ for the other). */}
             <IconButton
