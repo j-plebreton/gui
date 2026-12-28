@@ -281,6 +281,8 @@ export function listen(
   /** It's as good as gone: ends without word of its exit if that doesn't come. */
   const awaitExit = () => {
     if (over || exit) return
+    // Its output is all there is: it didn't take too long, unless it was stopped for that.
+    clearTimeout(settle)
     exit = setTimeout(() => {
       child.kill('SIGKILL')
       // A last line without its newline counts too.

@@ -900,6 +900,20 @@ process.stdin.on('end', () => { ${said(1)} })`,
     })
   })
 
+  test('one that crashed as its time ran out failed, when word of its exit never comes', async () => {
+    // Its output ends within the 5 s the last words have, and the wait for its exit goes past them.
+    const file = await helper(
+      'lost-late',
+      `say({ ready: true })
+say({ text: 'Make the heading', final: true })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => setTimeout(() => { say({ exit: 1 }); process.exitCode = 1 }, 4400))`,
+    )
+    await withoutExits(async () => {
+      expect((await run(file, { audio: 3200 })).end).toEqual({ kind: 'failed' })
+    })
+  }, 15_000)
+
   test('one that ended on a guess failed, when word of its exit never comes', async () => {
     const file = await helper(
       'lost-guess',
