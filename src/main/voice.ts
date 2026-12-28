@@ -20,6 +20,7 @@ import {
 } from '../shared/voice'
 import { type ChildProcess, endInput, writeInput } from './process'
 import {
+  modelMissing,
   prepareTranscription,
   spawnTranscriber,
   TRANSCRIBER_MISSING,
@@ -44,7 +45,7 @@ export { MICROPHONE_FAILED, MICROPHONE_OFF, NO_MICROPHONE }
 export const NOT_HEARD = 'Gui couldn’t hear that. Try again.'
 export const GETTING_MODEL = IS_MAC
   ? `Getting the speech model ready. It downloads once from Apple and stays on ${THIS_COMPUTER}.`
-  : `Getting the speech model ready. It downloads once (about 350 MB) and stays on ${THIS_COMPUTER}.`
+  : `Getting the speech model ready. It downloads once (up to 1.7 GB with an NVIDIA graphics card, which hears better) and stays on ${THIS_COMPUTER}.`
 export const MODEL_READY = 'The speech model is ready. Click again to talk.'
 export const NO_MODEL = 'Gui couldn’t get the speech model. Check the connection, then try again.'
 /** Under the e2e tests without both test doors (below): they never hear the microphone. */
@@ -155,8 +156,11 @@ export interface Listener {
 
 /** Once the audio ends, how long the last words may take before what's heard is all of it */
 const SETTLE_MS = 5000
-/** When it doesn't hear yet as the audio ends (the model is loading), how long that may take */
-const START_MS = 35_000
+/**
+ * When it doesn't hear yet as the audio ends (the model is loading), how long that may take:
+ * on the graphics card, then on the processor (START_MS in native/whisper/main.ts)
+ */
+const START_MS = 60_000
 const MAX_ERROR_BYTES = 4096
 
 /** Starts a transcriber for one comment; `hints` are words to expect, such as the pick's. */
@@ -242,6 +246,7 @@ export function listen(
       return
     }
     if (code === 5) {
+      modelMissing()
       end({ kind: 'model' })
       return
     }

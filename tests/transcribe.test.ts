@@ -25,6 +25,7 @@ system.getSystemVersion ??= () =>
     ? execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()
     : '0'
 const {
+  modelMissing,
   prepareTranscription,
   transcribe,
   transcriberExitMessage,
@@ -62,6 +63,21 @@ describe.skipIf(!available)('transcribe', () => {
         { start: 900, end: 1500, text: 'second', words: [] },
       ],
     })
+  })
+
+  test('a script transcriber is told the names to expect; a program is not', async () => {
+    // It prints what it was asked, as a transcript.
+    const echo = `process.stdout.write(JSON.stringify({locale:'en-US',segments:[{start:0,end:1,text:JSON.stringify(process.argv.slice(2)),words:[]}]}))`
+    const fake = await helper('args', echo)
+    const result = await transcribe('in.wav', new AbortController().signal, fake, [
+      'Harbour Street Budget Planner',
+      '--locale',
+    ])
+    expect(JSON.parse(result.segments[0]?.text ?? '')).toEqual([
+      'in.wav',
+      '--hint',
+      'Harbour Street Budget Planner',
+    ])
   })
 
   test('says why when this computer or language cannot transcribe', async () => {
@@ -119,6 +135,14 @@ process.stdout.write('{"locale":"en-US","segments":[]}')`,
     await expect(stopped).rejects.toThrow('Transcription stopped.')
     expect((await transcribe('in.wav', new AbortController().signal, needs)).segments).toEqual([])
     expect(await model).toBe(true)
+  })
+
+  test('gets the model again when the transcriber turns out not to have it', async () => {
+    const gone = await helper('gone', 'process.exit(1)')
+    // It's here, as the test before got it: nothing runs.
+    expect(await prepareTranscription(gone)).toBe(true)
+    modelMissing()
+    expect(await prepareTranscription(gone)).toBe(false)
   })
 
   test('stops when asked', async () => {
