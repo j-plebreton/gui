@@ -34,7 +34,7 @@
 // `final` once that much has settled. whisper.cpp doesn't stream: the model stays loaded in a
 // whisper-server on loopback, which hears the words since the last settled ones again every
 // second or so, and a pause settles them (hearing.ts). The end of stdin settles the last
-// words, then it exits 0.
+// words, then it exits 0. Its last line is { "exit": code }, its exit code.
 //
 // Exit codes: 0 done, 2 bad arguments, 3 unavailable on this computer, 4 language unsupported,
 // 5 the language's model isn't on this computer yet (--listen), 1 anything else. Errors go to
@@ -793,7 +793,9 @@ function exit(code: number) {
   const done = () => {
     if (--waiting === 0) process.exit(code)
   }
-  process.stdout.write('', done)
+  // Gui may never hear that this process ended (src/main/voice.ts), so it's told how it did.
+  const last = process.argv.includes('--listen') ? `${JSON.stringify({ exit: code })}\n` : ''
+  process.stdout.write(last, done)
   process.stderr.write('', done)
 }
 

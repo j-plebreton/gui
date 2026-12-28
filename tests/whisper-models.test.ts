@@ -105,7 +105,8 @@ describe.skipIf(process.platform !== 'win32' || process.arch !== 'x64')('the mod
 
   test('a card that fails as it listens asks for the processor’s model when that isn’t here', async () => {
     const home = await homeWith(CARD)
-    expect(run(home, ['--listen']).code).toBe(5)
+    // Said too, as Gui may never hear of its exit.
+    expect(run(home, ['--listen'])).toEqual({ code: 5, out: '{"exit":5}' })
     expect(await remembered(home)).toBe('cpu')
     // Asked for by name, the card is all that's tried.
     const only = await homeWith([...CPU, ...CARD])

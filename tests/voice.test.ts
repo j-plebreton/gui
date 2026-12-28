@@ -884,6 +884,35 @@ process.stdin.on('end', () => say({ text: 'All of it.', final: true }))`,
     })
   })
 
+  test('one that says how it ended is taken at its word, when word of its exit never comes', async () => {
+    const said = (code: number) => `say({ exit: ${code} }); process.exitCode = ${code}`
+    const missing = await helper('lost-model', said(5))
+    const crashed = await helper(
+      'lost-words',
+      `say({ ready: true })
+say({ text: 'Make the heading', final: true })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => { ${said(1)} })`,
+    )
+    await withoutExits(async () => {
+      expect((await run(missing)).end).toEqual({ kind: 'model' })
+      expect((await run(crashed, { audio: 3200 })).end).toEqual({ kind: 'failed' })
+    })
+  })
+
+  test('one that ended on a guess failed, when word of its exit never comes', async () => {
+    const file = await helper(
+      'lost-guess',
+      `say({ ready: true })
+say({ text: 'Make the', final: false })
+process.stdin.on('data', () => {})
+process.stdin.on('end', () => process.exit(1))`,
+    )
+    await withoutExits(async () => {
+      expect((await run(file, { audio: 3200 })).end).toEqual({ kind: 'failed' })
+    })
+  })
+
   test('cancelled, nothing more comes from it', async () => {
     const file = await helper('slow', 'say({ ready: true }); setTimeout(() => {}, 5000)')
     const { end } = await run(file, { cancel: true })

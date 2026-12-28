@@ -162,8 +162,11 @@ export function isVoiceCaptureFailure(value: unknown): value is VoiceCaptureFail
   )
 }
 
-/** One line of what the transcriber prints: it's listening, or what it's heard so far. */
-export type HeardLine = { ready: true } | { text: string; final: boolean }
+/**
+ * One line of what the transcriber prints: it's listening, what it's heard so far, or as it
+ * ends, its exit code.
+ */
+export type HeardLine = { ready: true } | { text: string; final: boolean } | { exit: number }
 
 /**
  * Reads the transcriber's output as it comes, in pieces of any size: one JSON object per
@@ -235,6 +238,7 @@ export function readHeardLine(text: string): HeardLine | null {
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
   if (record.ready === true) return { ready: true }
+  if (Number.isInteger(record.exit)) return { exit: record.exit as number }
   if (typeof record.text !== 'string' || typeof record.final !== 'boolean') return null
   return { text: record.text.slice(0, MAX_VOICE_TEXT_CHARS), final: record.final }
 }

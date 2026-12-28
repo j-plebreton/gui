@@ -237,6 +237,21 @@ test('Dictation: hiding the chat stops it, and it’s ready when the chat is bac
   })
 })
 
+test('Dictation: it goes on as the sidebar’s chat pops out into its own window', async ({
+  launch,
+}) => {
+  await dictating(launch, STUB, async (session) => {
+    await session.waitForPreview()
+    await session.chat.evaluate(() => window.gui.toggleDock())
+    await expect(session.chat.locator('[data-composer]')).toBeVisible()
+    await dictate(session)
+    await session.chat.evaluate(() => window.gui.togglePopOut())
+    await waitFor(async () => (await session.windowCount()) === 2, 'the chat in its own window')
+    await sleep(1500)
+    await expect(button(session, 'Stop dictating')).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
 /** The stand-in, never ending once the audio has */
 const STUCK_STUB = `${STUB.replace(/process\.stdin\.on\('end'.*\n/, '')}setInterval(() => {}, 1000)\n`
 

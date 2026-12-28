@@ -190,6 +190,10 @@ export function listen(
   let ready = false
   /** It has said words. */
   let said = false
+  /** The last words it said are settled, or it said none. */
+  let whole = true
+  /** Its exit code, as its last line says it (whisper.cpp's transcriber) */
+  let exitSaid: number | null = null
   let settle: ReturnType<typeof setTimeout> | undefined
   let exit: ReturnType<typeof setTimeout> | undefined
   let errors = ''
@@ -221,7 +225,12 @@ export function listen(
       events.ready()
       return
     }
+    if ('exit' in line) {
+      exitSaid = line.exit
+      return
+    }
     said ||= line.text.trim() !== ''
+    whole = line.final
     events.heard(line.text, line.final)
   })
   child.stdout?.on('data', (chunk: Buffer) => {
@@ -274,8 +283,10 @@ export function listen(
     if (over || exit) return
     exit = setTimeout(() => {
       child.kill('SIGKILL')
-      // It heard, was told that was all, and its output ended: the last words are in.
-      closed(finishing && ready ? 0 : child.exitCode)
+      // A last line without its newline counts too.
+      lines.end()
+      // One that doesn't say: it was told that was all, and the last words are in.
+      closed(child.exitCode ?? exitSaid ?? (finishing && ready && whole ? 0 : null))
     }, EXIT_MS)
   }
   child.stdout?.on('end', awaitExit)
